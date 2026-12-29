@@ -20,7 +20,8 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 1. 내 피부: 피부 타입, 고민, 피하는 성분을 고릅니다.
 2. 화장대: 지금 쓰는 제품과 개봉일을 넣습니다. 페이지를 닫았다 다시 열어 남아 있는지 확인하세요.
 3. 지난 제품: 예전에 써본 제품에 점수를 매깁니다.
-4. 살까 말까: 궁금한 제품의 전성분을 붙여넣고 점수를 봅니다.
+4. 살까 말까: 찾아둔 제품을 고르거나 전성분을 붙여넣고 점수를 봅니다.
+5. 찾기: "알아서 10개"는 좋았던 제품과 성분이 비슷한 제품을, "이름으로 찾기"는 적은 제품을 웹에서 찾아 저장합니다. 자동으로 찾은 전성분은 성분표와 대조하세요.
 
 클로드가 저장소를 읽지 못하거나 나중에 업데이트하고 싶다면 [INSTALL.md](INSTALL.md)를 보세요.
 
@@ -33,7 +34,7 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 
 - 기록은 이 GitHub 저장소로 보내지 않습니다. 코드를 만든 사람도 볼 수 없습니다.
 - **페이지를 삭제하면 기록도 지워집니다.** 자동 백업은 없으니 "내 피부" 탭에서 가끔 파일로 내보내세요.
-- 역할을 모르는 성분을 AI로 분류할 때만 내 클로드 사용량을 씁니다.
+- 제품 정보를 자동으로 찾거나 모르는 성분을 AI로 분류할 때 내 클로드 사용량을 씁니다. 제품 이름은 웹 검색에 쓰입니다.
 
 ## 코드 구조
 
@@ -69,7 +70,8 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 ## DB
 
 - `items/{id}`: 내 제품. `name brand cat status opened pao exp ing good bad moist gentle spread again tags memo ended summary`
-- `products/{id}`: 찾아둔 제품. `name brand cat price pao ing source checkedAt summary`
+- `products/{id}`: 찾아둔 제품. `name brand cat price pao ing source checkedAt summary by verified rec`. `rec`은 취향으로 찾은 제품. AI가 찾고 아직 대조하지 않은 것은 `verified: false`
+- `wants/{id}`: 자동으로 못 찾은 제품. `name at`
 - `profile/me`: `types worries avoid[{name, by}]`
 - `dict/custom`: `entries[{n, r[], by}]`. 기본 사전보다 우선
 

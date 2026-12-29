@@ -140,5 +140,19 @@ function judge(product, ctx) {
   return { k, t, score: blind ? null : score, rows: rows.sort((a, b) => Math.abs(b.p) - Math.abs(a.p)), limits, evidence, hits, n: list.length, unknown: list.filter(x => !known(x, cm)) };
 }
 
-globalThis.Cosmetic = { REACT, ROLES, TYPES: Object.keys(SKIN), WORRIES: Object.keys(WORRY), norm, parse, weight, customMap, rolesOf, known, roleHits, isBad, isGood, dislike, suspects, hit, sim, judge };
+// 비슷한 제품을 찾을 때 쓸 취향: 좋았던 제품(없으면 쓰고 있는 제품)에서 특징이 되는 성분
+function taste(items, custom) {
+  const cm = customMap(custom), has = items.filter(i => parse(i.ing).length), good = has.filter(isGood);
+  const from = good.length ? good : has.filter(i => i.status === 'using' && !dislike(i)), sc = new Map();
+  const skip = new Set(suspects(items).list.map(x => x.n));
+  from.forEach(i => parse(i.ing).forEach((x, k) => {
+    if (BASE.has(x) || skip.has(x)) return;
+    const r = rolesOf(x, cm); if (!r.length && D.neutral.some(w => x.includes(w))) return;
+    if (r.includes('향 관련') || r.includes('자극 주의')) return;
+    sc.set(x, (sc.get(x) || 0) + (r.length ? 1 : .4) * (.4 + weight(k)));
+  }));
+  return { liked: good.length > 0, from: from.map(i => i.name), keys: [...sc].sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]), cats: [...new Set(from.map(i => i.cat).filter(Boolean))] };
+}
+
+globalThis.Cosmetic = { taste, REACT, ROLES, TYPES: Object.keys(SKIN), WORRIES: Object.keys(WORRY), norm, parse, weight, customMap, rolesOf, known, roleHits, isBad, isGood, dislike, suspects, hit, sim, judge };
 })();

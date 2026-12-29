@@ -55,3 +55,11 @@ test('사전에 추가한 분류가 바로 쓰인다', () => {
   const r = J('신물질', { prof: { worries: ['붉은기'] }, custom: [{ n: '신물질', r: ['진정', '없는역할'] }] });
   assert.deepEqual(r.unknown, []); assert.ok(r.score > 50);
 });
+test('취향은 좋았던 제품의 특징 성분에서 뽑고, 흔한 성분과 향료는 뺀다', () => {
+  const t = C.taste([{ ...it('g', '정제수,글리세린,다이메티콘,판테놀,향료,세라마이드엔피', 9, 0), cat: 'cream' }, { ...it('u', '정제수,레티놀'), status: 'using' }], []);
+  assert.deepEqual([t.liked, t.keys, t.cats], [true, ['판테놀', '세라마이드엔피'], ['cream']]);
+});
+test('좋았던 제품이 없으면 쓰고 있는 제품을 기준으로 한다', () => {
+  const t = C.taste([{ ...it('u', '정제수,레티놀'), status: 'using' }, { ...it('b', '정제수,판테놀', 1, 9), status: 'using' }], []);
+  assert.deepEqual([t.liked, t.keys], [false, ['레티놀']]);
+});
