@@ -99,3 +99,28 @@ test('해외 성분표를 쓴 제품은 추천 기준에서 뺀다', () => {
   assert.deepEqual(C.taste([a, b]).from, ['가']);
   assert.deepEqual(C.taste([a, { ...b, ingFrom: '' }]).from, ['가', '나']);
 });
+
+const P = (kind, ctx, o) => C.plan(kind, ctx, o), SENS = { types: ['민감성'], worries: ['잡티'] };
+test('선호 성분 추천은 만족한 제품이 있어야 하고, 비슷한 제품만 통과시킨다', () => {
+  assert.equal(P('like', { items: [{ name: 'u', status: 'using', ing: '정제수,레티놀' }] }).need, 'liked');
+  const ctx = { items: [{ name: 'g', like: 4, ing: '정제수,판테놀,세라마이드엔피' }] }, p = P('like', ctx);
+  assert.ok(C.rate(p, { ing: '정제수,판테놀,세라마이드엔피,알란토인' }, ctx).score > 0);
+  assert.ok(C.rate(p, { ing: '정제수,레티놀,실리카' }, ctx).skip);
+});
+test('효능 지정 추천은 고른 효능이 있고 맞지 않는 성분이 없어야 한다', () => {
+  const ctx = { items: [], prof: SENS }, p = P('goal', ctx, { axes: ['잡티/미백'] });
+  assert.equal(P('goal', ctx).need, 'goal');
+  assert.match(C.rate(p, { ing: '정제수,나이아신아마이드,병풀추출물' }, ctx).why, /나이아신아마이드/);
+  assert.ok(C.rate(p, { ing: '정제수,병풀추출물' }, ctx).skip);
+  assert.ok(C.rate(p, { ing: '정제수,나이아신아마이드,멘톨' }, ctx).skip);
+  assert.ok(C.rate(p, { ing: '정제수,나이아신아마이드,향료' }, { items: [], prof: { ...SENS, avoid: [{ name: '향료' }] } }).skip);
+});
+test('성분 보완 추천은 보유 제품에 없는 것만 채운다', () => {
+  const it = (ing, o) => ({ name: 'a', status: 'using', cat: 'cream', ing, ...o });
+  assert.equal(P('gap', { items: [it('정제수')], prof: {} }).need, 'survey');
+  assert.equal(P('gap', { items: [it('')], prof: SENS }).need, 'items');
+  assert.equal(P('gap', { items: [it('정제수,판테놀', { cat: 'clean' })], prof: SENS }).need, 'items');
+  const p = P('gap', { items: [it('정제수,병풀추출물,세라마이드엔피')], prof: SENS });
+  assert.ok(p.axes.includes('잡티/미백')); assert.ok(!p.axes.includes('진정'));
+  assert.equal(P('gap', { items: [it('정제수,병풀추출물,세라마이드엔피,나이아신아마이드,판테놀')], prof: SENS }).need, 'none');
+});
