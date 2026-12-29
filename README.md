@@ -71,7 +71,7 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 
 ## DB
 
-- `items/{id}`: 내 제품. `name brand cat status opened pao exp ing like pros[] cons[] again tags memo ended summary source checkedAt ingBy`. `like`는 만족도 -5~+5, `pros`와 `cons`는 선택한 이유. 예전 기록의 `good` `bad`(0~10)는 읽을 때 같은 눈금으로 바꾼다. `memo`는 계산에 쓰지 않는다. `oy`는 올리브영 상품번호, `en`은 영어 제품명, `color`와 `cap`은 병 색상. `ingBy`는 전성분 출처: `photo` 사진, `part` 사진 일부, `web` 웹(대조 필요), `other` 해외판이나 다른 버전일 수 있음, 빈 값은 직접 입력이나 확인됨
+- `items/{id}`: 내 제품. `name brand cat status opened pao exp ing like pros[] cons[] again tags memo ended summary source checkedAt ingBy`. `like`는 만족도 -5~+5, `pros`와 `cons`는 선택한 이유. 예전 기록의 `good` `bad`(0~10)는 읽을 때 같은 눈금으로 바꾼다. `memo`는 계산에 쓰지 않는다. `oy`는 올리브영 상품번호, `q`는 올리브영 검색어, `color`와 `cap`은 병 색상. `ingBy`는 전성분 출처: `photo` 사진, `part` 사진 일부, `web` 웹(대조 필요), `other` 해외판이나 다른 버전일 수 있음, 빈 값은 직접 입력이나 확인됨
 - `products/{id}`: 찾아둔 제품. `name brand cat price pao ing source checkedAt summary by verified rec`. `rec`은 취향으로 찾은 제품. AI가 찾고 아직 대조하지 않은 것은 `verified: false`. `match`는 전성분이 맞는 정도: `same` 같은 제품, `other` 해외판이나 다른 버전일 수 있음, `part` 일부(저장 안 함)
 - `wants/{id}`: 자동으로 못 찾은 제품. `name at`
 - `profile/me`: `types worries avoid[{name, by}]`
