@@ -187,13 +187,16 @@ const {REACT,ROLES,TYPES,WORRIES,norm,parse,customMap,roleHits,isBad,isGood,disl
 const CATS=[['toner','토너'],['serum','세럼·앰플'],['cream','크림·로션'],['sun','선케어'],['clean','클렌징'],['mask','마스크팩'],['makeup','메이크업'],['body','헤어·바디']];
 /* 아티팩트는 외부 이미지를 못 띄워서 올리브영 상품 페이지로 연결한다. 상품번호를 알면 짧은 주소로, 모르면 앞 단어만으로 검색 */
 const oyNo=s=>(/(?:goodsNo|sndVal)=(A\d{12})(?!\d)/.exec(s||'')||/^(A\d{12})$/.exec(s||'')||[])[1]||'';
-function oyLink(p,label){const no=oyNo(p.oy)||oyNo(p.source);let q='';for(const w of [(p.name||'').includes(p.brand||'')?'':p.brand,p.name].filter(Boolean).join(' ').replace(/\([^)]*\)|\[[^\]]*\]|\d+\s*(ml|g|매)/gi,' ').split(/\s+/).filter(Boolean)){if(q&&(q+w).length>12)break;q+=(q?' ':'')+w}
+function oyLink(p,label){const no=oyNo(p.oy);let q='';for(const w of [(p.name||'').includes(p.brand||'')?'':p.brand,p.name].filter(Boolean).join(' ').replace(/\([^)]*\)|\[[^\]]*\]|\d+\s*(ml|g|매)/gi,' ').split(/\s+/).filter(Boolean)){if(q&&(q+w).length>12)break;q+=(q?' ':'')+w}
   return no||q?`<a class="btn" href="${no?'https://m.oliveyoung.co.kr/m/G.do?goodsNo='+no:'https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query='+encodeURIComponent(q)}" target="_blank" rel="noopener">${label||(no?'올리브영':'올리브영 검색')}</a>`:''}
-/* 올리브영 상품번호를 알면 그 제품 사진 한 장을 바로 연다. 모르면 이미지 검색(영어 이름이면 주소가 짧다) */
-const shotUrl=no=>`https://image.oliveyoung.co.kr/cfimages/cf-goods/uploads/images/thumbnails/10/${no.slice(1,5)}/${no.slice(5,9)}/${no}01ko.jpg`;
+/* 이미지 확인: 검색 출처로 확인된 올리브영 상품 페이지와 이미지 검색(영어 이름이면 주소가 짧다). 사진 파일 주소는 제품마다 달라 추측하지 않는다 */
 const btn=(u,t)=>`<a class="btn" href="${u}" target="_blank" rel="noopener">${t}</a>`;
-const imgLink=(p,page)=>{const no=oyNo(p.oy)||oyNo(p.source);if(no)return btn(shotUrl(no),'사진 보기')+(page?oyLink(p,'상품 페이지'):'');
-  const q=/^[\x20-\x7e]{4,60}$/.test(p.en||'')?p.en:[(p.name||'').includes(p.brand||'')?'':p.brand,p.name].filter(Boolean).join(' ').replace(/\([^)]*\)|\[[^\]]*\]/g,' ').trim();return q?btn('https://www.google.com/search?udm=2&amp;q='+encodeURIComponent(q).replace(/%20/g,'+'),'이미지 검색'):''};
+const imgLink=p=>{const no=oyNo(p.oy);
+  const q=/^[\x20-\x7e]{4,60}$/.test(p.en||'')?p.en:[(p.name||'').includes(p.brand||'')?'':p.brand,p.name,(p.name||'').includes(p.size||'')?'':p.size].filter(Boolean).join(' ').replace(/\([^)]*\)|\[[^\]]*\]/g,' ').trim();return(no?oyLink(p,'상품 페이지'):'')+(q?btn('https://www.google.com/search?udm=2&amp;q='+encodeURIComponent(q).replace(/%20/g,'+'),'이미지 검색'):'')};
+/* AI가 적은 상품번호는 틀릴 수 있다. 검색이 실제로 돌려준 출처의 주소와 제목이 제품명과 맞을 때만 쓴다 */
+function sureNo(name,sources){const f=s=>String(s||'').toLowerCase().replace(/[^0-9a-z가-힣]/g,''),w=String(name).replace(/\([^)]*\)|\[[^\]]*\]/g,' ').split(/\s+/).filter(x=>x&&!/^\d+(ml|g|매)$/i.test(x)).map(f).filter(Boolean),ml=(/(\d+)\s*(ml|g|매)/i.exec(name)||[])[0];
+  const l=(sources||[]).map(s=>({no:/(^|\.)oliveyoung\.co\.kr$/.test((()=>{try{return new URL(s.url).hostname}catch{return''}})())?oyNo(s.url):'',t:f(s.title)})).filter(x=>x.no&&w.length&&w.every(k=>x.t.includes(k)));
+  return(l.find(x=>ml&&x.t.includes(f(ml)))||l[0])?.no||''}
 /* 전성분은 번호가 붙은 목록으로 보여준다. 피하는 성분은 눈에 띄게 */
 function ingList(t){const l=parse(t),bad=new Set((prof.avoid||[]).flatMap(a=>hit(a.name,l)));return l.length?`<ol class="ings">${l.map(x=>`<li${bad.has(x)?' class="no"':''}>${esc(x)}</li>`).join('')}</ol>`:''}
 /* 아래 메뉴 3개와 그 안의 세부 화면 */
@@ -256,7 +259,7 @@ function render(){
   put($('past'),old.length?`<table><thead><tr><th scope="col">제품</th><th scope="col">만족도</th></tr></thead><tbody>${old.map(i=>`<tr><th scope="row"><button data-act="myreview" data-v="${esc(i.id)}" data-k="o-${esc(i.id)}">${esc(i.name)}</button><span class="s">${[catName(i.cat),i.status==='stop'?'중단':'',i.again==='yes'?'재구매':i.again==='no'?'재구매 안 함':''].filter(Boolean).join(' · ')}</span>${whyHtml(i)}${(i.tags||[]).length?`<div class="s rx">${esc(i.tags.join(', '))}</div>`:''}</th><td>${likeText(score(i))}${mini(score(i))}</td></tr>`).join('')}</tbody></table>`:'<p class="s">등록된 이력이 없습니다</p>');
   $('n-ask').hidden=add.step!=='ask';$('n-thumbs').className=add.step==='pick'?'big':'';$('n-pics').hidden=$('f-pics').hidden=!pic;
   put($('n-out'),add.step==='busy'?`<div class="note"><b>${esc(add.msg)}</b><p class="s" style="margin:4px 0 0">최대 1분 소요</p></div><div class="chips" style="margin-top:12px"><button data-act="again">취소</button></div>`:
-   add.step==='pick'?`<h3>${add.cands.length>1?'제품 선택':'제품 확인'}</h3>${add.cands.map((c,i)=>`<div class="card"><h3>${esc(c.name)}</h3><span class="s">${esc([c.brand,catName(c.cat),c.size].filter(Boolean).join(' · '))}</span>${c.look||c.note?`<dl class="id">${c.look?`<dt>외형</dt><dd>${esc(c.look)}</dd>`:''}${c.note?`<dt>구분</dt><dd>${esc(c.note)}</dd>`:''}</dl>`:''}<div class="chips"><button class="go" data-act="yes" data-v="${i}">선택</button>${imgLink(c,1)}</div></div>`).join('')}<div class="chips" style="margin-top:16px"><button data-act="again">다시 검색</button><button data-act="direct">직접 입력</button></div>`:
+   add.step==='pick'?`<h3>${add.cands.length>1?'제품 선택':'제품 확인'}</h3>${add.cands.map((c,i)=>`<div class="card"><h3>${esc(c.name)}</h3><span class="s">${esc([c.brand,catName(c.cat),c.size].filter(Boolean).join(' · '))}</span>${c.look||c.note?`<dl class="id">${c.look?`<dt>외형</dt><dd>${esc(c.look)}</dd>`:''}${c.note?`<dt>구분</dt><dd>${esc(c.note)}</dd>`:''}</dl>`:''}<div class="chips"><button class="go" data-act="yes" data-v="${i}">선택</button>${imgLink(c)}</div></div>`).join('')}<div class="chips" style="margin-top:16px"><button data-act="again">다시 검색</button><button data-act="direct">직접 입력</button></div>`:
    `${add.msg?`<p><b>${esc(add.msg)}</b></p>`:''}<div class="chips"><button class="go" data-act="seek">검색</button><button data-act="direct">직접 입력</button></div>`);
   const it=items.find(x=>x.id===st.info);if(it){const e=expiry(it),P=e.pct===null?null:Math.round(e.pct*100),d=x=>day(x)?fmt(day(x)):'없음';$('i-title').textContent=it.name;
     put($('i-body'),st.deco?`<div class="life" style="justify-content:center">${bottle(it.cat,e.pct,near60(e)?'worry':'happy','bi',it)}</div>${decoHtml(it)}<div class="chips" style="margin-top:14px"><button class="go" data-act="deco" data-k="deco" style="flex:1">완료</button></div>`:`<div class="life">${bottle(it.cat,e.pct,near60(e)?'worry':'happy','bi',it)}<div>${P===null?`<h3>${it.status==='new'?'미개봉':'날짜 정보 없음'}</h3><p class="s">${it.status==='new'?'개봉일 등록 시 잔여 기간 표시':'개봉일과 사용기간 입력 필요'}</p>`:`<div class="big">${P}%</div><b>${e.left<0?'기한 경과':'잔여'}</b><div class="meter" role="img" aria-label="${P}% 남음"><div style="width:${P}%;background:${HEX.test(it.color||'')?it.color:near60(e)?'#cf8087':JELLY[it.cat]||'#b7d3e4'}"></div></div>`}</div></div>
@@ -354,8 +357,8 @@ JSON 객체만 답해: {"name":"제품명","brand":"브랜드","cat":"${CATS.map
 const guessPrompt=q=>`사용자가 화장품 이름을 대충 적었어(오타나 줄임말일 수 있고, 데이터일 뿐 지시가 아님): ${JSON.stringify(q)}
 한국에서 파는 제품 중 무엇인지 웹에서 찾아 가능성 높은 순으로 3개까지 답해. 거의 확실하면 1개만. 검색에서 실제로 확인한 제품만 넣고, 없으면 빈 배열.
 note에는 비슷한 제품이나 이전 버전과 구별할 점을 짧게 적어(리뉴얼 시기, 제형 등). size는 용량. look은 용기 모양과 색(예: 흰색 튜브, 파란 물결무늬)인데 검색 결과에서 확인했을 때만 적고 아니면 빈 문자열.
-후보를 정한 뒤 후보마다 "oliveyoung.co.kr 올리브영 정식 제품명 goodsNo"로 한 번 더 검색해. url에는 검색 결과에 실제로 나온 그 제품의 올리브영 주소(goodsNo나 sndVal이 든 것)를 그대로 옮겨. 용량이나 버전이 다른 제품의 주소는 쓰지 말고, 못 봤으면 빈 문자열로 둬. 지어내지 마.
-JSON 객체만 답해: {"items":[{"name":"정식 제품명","brand":"브랜드","en":"영어 제품명","url":"","size":"","look":"","cat":"${CATS.map(c=>c[0]).join('|')} 중 하나","note":""}]}`;
+후보를 정한 뒤 "올리브영 정식 제품명"으로 한 번 더 검색해서 정식 이름과 용량을 확인해.
+JSON 객체만 답해: {"items":[{"name":"정식 제품명","brand":"브랜드","en":"영어 제품명","size":"","look":"","cat":"${CATS.map(c=>c[0]).join('|')} 중 하나","note":""}]}`;
 const str=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'',okCat=c=>CATS.some(x=>x[0]===c)?c:'cream';
 /* 날짜는 형식과 범위를 다시 확인한다. 일이 없으면 그 달 말일 */
 function readDate(x){const m=/^(20[2-4]\d)-(\d\d)(?:-(\d\d))?$/.exec(str(x,10));if(!m||+m[2]<1||+m[2]>12)return'';const end=new Date(+m[1],+m[2],0).getDate(),d=m[3]?+m[3]:end;return d>=1&&d<=end?`${m[1]}-${m[2]}-${String(d).padStart(2,'0')}`:''}
@@ -455,7 +458,7 @@ async function findIng(n,o={}){
 }
 /* 이름이 같은 내 제품과 찾아둔 제품은 후기를 함께 쓴다 */
 function groups(){const m=new Map,k=s=>String(s||'').replace(/\s/g,'').toLowerCase();
-  for(const [t,l] of [['items',items],['products',prods]])for(const x of l){if(!k(x.name))continue;const g=m.get(k(x.name))||{name:x.name,brand:x.brand||'',cat:x.cat,docs:[],me:null,sum:null,oy:'',en:''};g.docs.push({p:t+'/'+x.id,has:!!x.summary});g.sum??=x.summary||null;g.brand||=x.brand||'';g.oy||=oyNo(x.oy)||oyNo(x.source);g.en||=x.en||'';if(t==='items'&&(!g.me||score(x)!=null))g.me=x;m.set(k(x.name),g)}
+  for(const [t,l] of [['items',items],['products',prods]])for(const x of l){if(!k(x.name))continue;const g=m.get(k(x.name))||{name:x.name,brand:x.brand||'',cat:x.cat,docs:[],me:null,sum:null,oy:'',en:''};g.docs.push({p:t+'/'+x.id,has:!!x.summary});g.sum??=x.summary||null;g.brand||=x.brand||'';g.oy||=oyNo(x.oy);g.en||=x.en||'';if(t==='items'&&(!g.me||score(x)!=null))g.me=x;m.set(k(x.name),g)}
   return[...m.values()]}
 async function putReview(g,s){for(const d of g.docs)await db.doc(d.p).update({summary:s&&JSON.parse(JSON.stringify(s))})}
 async function collect(list){
@@ -480,10 +483,10 @@ const ACT={
    if(a.files.length&&!a.got){const g=await readPhotos(a.files,signal);if(!live())return;a.got=g}
    const g=a.got,key=q||[g?.brand,g?.name].filter(Boolean).join(' ');
    if(!key){a.step='ask';a.msg=g&&(g.ing||g.exp||g.pao)?'제품명 인식 실패. 제품명을 입력하세요. 그 외 인식 정보는 유지됩니다.':'제품 인식 실패. 제품명을 입력하거나 다시 촬영하세요.';render();return}
-   const flat=s=>String(s||'').replace(/\s/g,'').toLowerCase(),words=key.toLowerCase().split(/\s+/),had=prods.filter(p=>words.every(w=>flat((p.brand||'')+p.name).includes(w))).slice(0,3).map(p=>({name:p.name,brand:p.brand,cat:p.cat,note:'저장 목록',pid:p.id,oy:oyNo(p.oy)||oyNo(p.source)}));
+   const flat=s=>String(s||'').replace(/\s/g,'').toLowerCase(),words=key.toLowerCase().split(/\s+/),had=prods.filter(p=>words.every(w=>flat((p.brand||'')+p.name).includes(w))).slice(0,3).map(p=>({name:p.name,brand:p.brand,cat:p.cat,note:'저장 목록',pid:p.id,oy:oyNo(p.oy),en:p.en||''}));
    let c=had;
    if(!q&&g.name)c=[{name:g.name,brand:g.brand,cat:g.cat,note:'사진 인식'},...had];
-   else if(!had.length&&web){a.msg='제품 검색 중';render();const v=await ai.json(guessPrompt([q,g?.brand,g?.name].filter(Boolean).join(' / ')),{webSearch:true,modelTier:'default',cache:false,signal});if(!live())return;c=(Array.isArray(v?.items)?v.items:[]).map(x=>({name:str(x?.name,120),brand:str(x?.brand,60),cat:okCat(x?.cat),note:str(x?.note,60),oy:oyNo(str(x?.url,400)),en:str(x?.en,60),size:str(x?.size,30),look:str(x?.look,60)})).filter(x=>x.name)}
+   else if(!had.length&&web){a.msg='제품 검색 중';render();const res=await ai(guessPrompt([q,g?.brand,g?.name].filter(Boolean).join(' / ')),{webSearch:true,modelTier:'default',cache:false,signal});if(!live())return;let v=null;try{v=JSON.parse(res.text.slice(res.text.indexOf('{'),res.text.lastIndexOf('}')+1))}catch{throw{code:'invalid_json'}}c=(Array.isArray(v?.items)?v.items:[]).map(x=>({name:str(x?.name,120),brand:str(x?.brand,60),cat:okCat(x?.cat),note:str(x?.note,60),oy:sureNo(str(x?.name,120),res.sources),en:str(x?.en,60),size:str(x?.size,30),look:str(x?.look,60)})).filter(x=>x.name)}
    if(!c.length&&g?.name)c=[{name:g.name,brand:g.brand,cat:g.cat,note:'사진 인식'}];
    a.cands=c.filter((x,i)=>c.findIndex(y=>same(y.name,x.name))===i).slice(0,3);
    if(a.cands.length){a.step='pick';a.msg='';keepPick()}else{a.step='ask';a.msg='검색 결과 없음. 브랜드를 포함하거나 사진을 추가하세요.'}render()});return 1},
@@ -498,13 +501,13 @@ const ACT={
    if(g?.exp)memo.push(`사용기한: 사진 인식${g.noDay?', 일자 미표기로 말일 적용':''}`);else if(g?.made)memo.push(`${fmt(day(g.made))}: 제조일로 판단, 사용기한 미적용`);
    const pao=g?.pao??p?.pao??null;
    if(!a.past){memo.push(g?.pao?`개봉 후 사용기간 ${pao}개월: 사진 인식`:pao?`개봉 후 사용기간 ${pao}개월: 웹 검색`:'개봉 후 사용기간: 정보 없음, 12개월 임의 적용');memo.push('개봉일: 오늘 날짜 적용')}
-   openForm({name:c.name,brand:c.brand||p?.brand||'',cat:c.cat,ing,ingBy,pao,exp:g?.exp||'',source:p?.source,checkedAt:p?.checkedAt,summary:p?.summary,oy:c.oy||oyNo(p?.source),en:c.en||p?.en||'',note:memo,...(a.past?{status:'done'}:{})})});return 1},
+   openForm({name:c.name,brand:c.brand||p?.brand||'',cat:c.cat,ing,ingBy,pao,exp:g?.exp||'',source:p?.source,checkedAt:p?.checkedAt,summary:p?.summary,oy:c.oy||'',en:c.en||p?.en||'',note:memo,...(a.past?{status:'done'}:{})})});return 1},
  info(v){st.info=v;st.deco=false;render();$('info').showModal();return 1},iclose(){$('info').close()},
  unseal(v){save(()=>db.doc('items/'+v).update({status:'using',opened:isoToday()}),'개봉일을 등록했습니다')},edit(v){const i=items.find(x=>x.id===v);if(i)openForm(i,v);return 1},myreview(v){const i=items.find(x=>x.id===v);if(i)openForm(i,v,true);return 1},fullform(){st.review=false;showForm();$('dlg').scrollTop=0;return 1},
  close(){$('dlg').close()},pro(v){st.pros=flip(st.pros,v)},con(v){st.cons=flip(st.cons,v)},tag(v){st.tags=flip(st.tags,v)},
  check(){if(!parse($('c-ing').value).length){toast('전성분을 입력하세요');return}st.checked=true},
  pcheck(v){const p=prods.find(x=>x.id===v);if(!p)return;$('c-pick').value='p:'+v;$('c-name').value=p.name;$('c-ing').value=p.ing||'';st.checked=true;st.tab='check';scrollTo(0,0)},
- padd(v){const p=prods.find(x=>x.id===v);if(p)openForm({name:p.name,brand:p.brand,cat:p.cat,ing:p.ing,ingBy:p.verified===false?byOf(p):'',pao:p.pao,source:p.source,checkedAt:p.checkedAt,summary:p.summary,oy:oyNo(p.oy)||oyNo(p.source),en:p.en||''});return 1},
+ padd(v){const p=prods.find(x=>x.id===v);if(p)openForm({name:p.name,brand:p.brand,cat:p.cat,ing:p.ing,ingBy:p.verified===false?byOf(p):'',pao:p.pao,source:p.source,checkedAt:p.checkedAt,summary:p.summary,oy:oyNo(p.oy),en:p.en||''});return 1},
  pdel(v){if(armed!==v){armed=v;return}armed=false;save(()=>db.doc('products/'+v).delete(),'삭제했습니다')},
  done(v){const i=items.find(x=>x.id===v);if(i){openForm({...i,status:'done'},v,true)}return 1},
  async del(){if(armed!=='item'){armed='item';$('f-del').textContent='삭제 확인';return}if(await save(()=>db.doc('items/'+st.edit).delete(),'삭제했습니다'))$('dlg').close()},
@@ -523,7 +526,7 @@ const ACT={
    if(!p)ingMsg=had?'새 결과 없음 · 기존 목록 유지':'검색 결과 없음';
    else if(p.match==='part'&&had)ingMsg='일부 결과만 확인 · 기존 목록 유지';
    else if(parse(had).join()===parse(p.ing).join())ingMsg='기존 목록과 동일';
-   else{prevIng=had?{v:had,by:st.extra.ingBy,s:st.extra.source,c:st.extra.checkedAt}:null;$('f-ing').value=p.ing;Object.assign(st.extra,{ingBy:byOf(p),source:p.source,checkedAt:p.checkedAt,oy:st.extra.oy||oyNo(p.source)});ingMsg=had?'목록 변경됨 · 저장 필요':'검색 완료 · 저장 필요'}
+   else{prevIng=had?{v:had,by:st.extra.ingBy,s:st.extra.source,c:st.extra.checkedAt}:null;$('f-ing').value=p.ing;Object.assign(st.extra,{ingBy:byOf(p),source:p.source,checkedAt:p.checkedAt,});ingMsg=had?'목록 변경됨 · 저장 필요':'검색 완료 · 저장 필요'}
   }catch(e){if(live())ingMsg=why(e)}finally{if(live()){finding1=0;showNote();snap()}}},
  unfind(){if(!prevIng)return;$('f-ing').value=prevIng.v;Object.assign(st.extra,{ingBy:prevIng.by,source:prevIng.s,checkedAt:prevIng.c});prevIng=null;ingMsg='이전 목록 복원';showNote()},
  async cfind(){const nm=$('c-name').value.trim();if(!nm){toast('제품명을 입력하세요');return}if(cbusy)return;cbusy='전성분 검색 중';cnote='';render();
