@@ -48,8 +48,24 @@ const roleHits = (list, cm) => {
 };
 
 const isBad = i => (i.tags || []).some(t => REACT.includes(t));
-const isGood = i => i.good >= 7 && !(i.bad > 3) && !isBad(i);
-const dislike = i => isBad(i) || i.bad >= 7;
+// 평가 이유. 가격과 용기는 성분과 무관해서 성분 비교에 쓰지 않는다
+const PROS = ['보습', '산뜻함', '진정', '저자극', '흡수력', '발림성', '피부결', '톤 개선', '탄력', '지속력', '향', '가격', '용기'];
+const CONS = ['건조함', '번들거림', '끈적임', '무거움', '밀림', '들뜸', '자극', '효과 부족', '향', '가격', '용기'];
+const OUTSIDE = ['가격', '용기'];
+const outside = l => (l || []).length > 0 && l.every(x => OUTSIDE.includes(x));
+// 만족도 -5~+5. 예전 기록(만족 0~10, 불만족 0~10)도 같은 눈금으로 읽는다
+const likeOf = i => i.like != null ? Math.max(-5, Math.min(5, +i.like)) : i.good != null && i.bad != null ? Math.round((i.good - i.bad) / 2) : i.good != null ? i.good - 5 : i.bad != null ? -Math.round(i.bad / 2) : null;
+const isGood = i => likeOf(i) >= 2 && !isBad(i) && !outside(i.pros);
+const dislike = i => isBad(i) || (likeOf(i) <= -2 && !outside(i.cons));
+const force = i => .6 + .1 * Math.abs(likeOf(i) ?? 4);
+// 고른 이유가 어떤 역할의 성분을 반기거나 꺼리는지
+const LIKE = { 보습: { 보습: 1, 장벽: .5 }, 산뜻함: { 유분: -1 }, 진정: { 진정: 1 }, 피부결: { '각질·트러블': 1 }, '톤 개선': { 톤: 1 }, 탄력: { 탄력: 1 } };
+const HATE = { 건조함: { 보습: 1, 장벽: .5 }, 번들거림: { 유분: -1 }, 끈적임: { 유분: -.5 }, 무거움: { 유분: -1 }, 자극: { '자극 주의': -1, '향 관련': -.5 }, 향: { '향 관련': -1 } };
+function taste4roles(items) {
+  const o = {}, vote = (m, l) => (l || []).forEach(x => Object.entries(m[x] || {}).forEach(([r, v]) => o[r] = (o[r] || 0) + v * 2));
+  items.forEach(i => { vote(LIKE, i.pros); vote(HATE, i.cons); });
+  return Object.entries(o).map(([r, v]) => [r, Math.max(-6, Math.min(6, v))]).filter(x => x[1]);
+}
 
 // 피부 반응이 있던 제품에 자주, 앞쪽에 있고 잘 맞은 제품에는 드문 성분
 function suspects(items) {
@@ -86,7 +102,7 @@ function judge(product, ctx) {
   if (!list.length) return null;
   const rows = [], add = (p, t) => { p = Math.round(p); if (p) rows.push({ p, t }); };
   const types = prof.types || [], worries = prof.worries || [], mine = [...types, ...worries];
-  const own = items.filter(i => i.good != null || i.bad != null || isBad(i)), key = s => String(s || '').replace(/\s/g, '').toLowerCase();
+  const own = items.filter(i => likeOf(i) != null || isBad(i)), key = s => String(s || '').replace(/\s/g, '').toLowerCase();
 
   // 1. 같은 제품을 이미 써봤는지
   const same = own.find(i => i.id === product.id || (product.name && key(i.name) === key(product.name)));
@@ -96,8 +112,8 @@ function judge(product, ctx) {
   // 2. 써본 제품과 비슷한 정도
   const near = f => own.filter(i => i !== same && f(i)).map(i => ({ i, l: parse(i.ing) })).filter(x => x.l.length).map(x => ({ ...x, v: sim(list, x.l) })).sort((a, b) => b.v - a.v)[0];
   const g = near(isGood), b = near(dislike);
-  if (g && g.v >= .15) add(35 * g.v, `만족 제품 “${g.i.name}”과 성분 유사도 ${Math.round(g.v * 100)}%`);
-  if (b && b.v >= .15) add(-40 * b.v, `불만족 제품 “${b.i.name}”과 성분 유사도 ${Math.round(b.v * 100)}%`);
+  if (g && g.v >= .15) add(35 * g.v * force(g.i), `만족 제품 “${g.i.name}”과 성분 유사도 ${Math.round(g.v * 100)}%`);
+  if (b && b.v >= .15) add(-40 * b.v * force(b.i), `불만족 제품 “${b.i.name}”과 성분 유사도 ${Math.round(b.v * 100)}%`);
 
   // 3. 의심 성분
   const s = suspects(items), sus = s.list.filter(x => list.includes(x.n)).slice(0, 3);
@@ -107,6 +123,7 @@ function judge(product, ctx) {
   const hits = roleHits(list, cm), want = {};
   types.forEach(t => Object.entries(SKIN[t] || {}).forEach(([r, v]) => (want[r] ??= []).push([t, v])));
   worries.forEach(t => Object.entries(WORRY[t] || {}).forEach(([r, v]) => (want[r] ??= []).push([t, v])));
+  taste4roles(items).forEach(([r, v]) => (want[r] ??= []).push(['내 평가', v]));
   for (const [r, l] of Object.entries(want)) if (hits[r]) {
     const total = clamp(l.reduce((q, x) => q + x[1], 0), -14, 14), strong = Math.min(1, .35 + .65 * hits[r].reduce((q, x) => q + weight(x.i), 0));
     const who = l.filter(x => Math.sign(x[1]) === Math.sign(total)).map(x => x[0]).join('·');
@@ -154,5 +171,5 @@ function taste(items, custom) {
   return { liked: good.length > 0, from: from.map(i => i.name), keys: [...sc].sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]), cats: [...new Set(from.map(i => i.cat).filter(Boolean))] };
 }
 
-globalThis.Cosmetic = { taste, REACT, ROLES, TYPES: Object.keys(SKIN), WORRIES: Object.keys(WORRY), norm, parse, weight, customMap, rolesOf, known, roleHits, isBad, isGood, dislike, suspects, hit, sim, judge };
+globalThis.Cosmetic = { PROS, CONS, score: likeOf, taste, REACT, ROLES, TYPES: Object.keys(SKIN), WORRIES: Object.keys(WORRY), norm, parse, weight, customMap, rolesOf, known, roleHits, isBad, isGood, dislike, suspects, hit, sim, judge };
 })();

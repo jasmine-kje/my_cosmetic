@@ -63,3 +63,23 @@ test('좋았던 제품이 없으면 쓰고 있는 제품을 기준으로 한다'
   const t = C.taste([{ ...it('u', '정제수,레티놀'), status: 'using' }, { ...it('b', '정제수,판테놀', 1, 9), status: 'using' }], []);
   assert.deepEqual([t.liked, t.keys], [false, ['레티놀']]);
 });
+test('만족도는 -5~+5로 읽고, 예전 만족·불만족 점수도 같은 눈금으로 바꾼다', () => {
+  assert.deepEqual([{ like: 3 }, { good: 9, bad: 1 }, { good: 5 }, { bad: 8 }, {}].map(C.score), [3, 4, 0, -4, null]);
+});
+test('가격이나 용기 때문에 불만족한 제품은 성분 비교에서 뺀다', () => {
+  const p = cons => ({ id: 'x', name: 'x', ing: '정제수,특이성분A,특이성분B', like: -5, cons });
+  assert.equal(J('정제수,특이성분A,특이성분B', { items: [p(['가격'])] }).rows.length, 0);
+  assert.ok(J('정제수,특이성분A,특이성분B', { items: [p(['끈적임'])] }).score < 50);
+});
+test('만족도가 강할수록 비슷한 제품의 점수에 크게 반영한다', () => {
+  const f = like => J('정제수,특이성분A,특이성분B', { items: [{ id: 'x', name: 'x', ing: '정제수,특이성분A,특이성분B', like }] }).score;
+  assert.ok(f(5) > f(2));
+});
+test('고른 이유가 관련 성분의 점수를 바꾼다', () => {
+  const items = [{ id: 'x', name: 'x', ing: '정제수,다른성분', like: 0, cons: ['번들거림'] }];
+  assert.ok(J('정제수,시어버터', { items }).score < 50);
+});
+test('메모는 계산에 영향을 주지 않는다', () => {
+  const f = memo => J('정제수,판테놀', { items: [{ id: 'x', name: 'x', ing: '정제수,판테놀', memo }] });
+  assert.deepEqual(f('최고'), f(''));
+});

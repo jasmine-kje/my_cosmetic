@@ -33,7 +33,7 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 | 코드 | 이 GitHub 저장소 `jasmine-kje/my_cosmetic` | 누구나 |
 | 내 제품, 점수, 피부 정보 | 내 클로드 계정에 만든 페이지에 딸린 DB | 나만 |
 
-- 등록할 때 넣은 사진은 제품 정보를 읽는 데 씁니다. "제품 사진으로 저장"을 켠 경우 첫 사진만 줄여서 내 페이지에 저장합니다. 성분표와 리뷰 캡처는 저장하지 않습니다.
+- 등록할 때 넣은 사진은 제품 정보를 읽는 데 씁니다. 사진은 저장하지 않습니다.
 - 기록은 이 GitHub 저장소로 보내지 않습니다. 코드를 만든 사람도 볼 수 없습니다.
 - **페이지를 삭제하면 기록도 지워집니다.** 자동 백업은 없으니 "프로필"에서 가끔 파일로 내보내세요.
 - 제품 정보를 자동으로 찾거나 모르는 성분을 AI로 분류할 때 내 클로드 사용량을 씁니다. 제품 이름은 웹 검색에 쓰입니다.
@@ -56,7 +56,7 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 1. 이미 써본 제품인지
 2. 잘 맞은 제품, 안 맞은 제품과 성분이 겹치는 정도
 3. 주의 성분: 피부 반응이 있던 제품에 자주 있고 잘 맞은 제품에는 드문 성분. 있으면 최대 60점
-4. 피부 타입과 고민
+4. 피부 타입과 고민, 내 평가에서 고른 만족·불만족 요인
 5. 리뷰 요약: 나와 피부가 같은 사람의 후기를 크게, 읽은 리뷰가 적으면 작게
 6. 제외 성분: 있으면 최대 20점
 
@@ -71,7 +71,7 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 
 ## DB
 
-- `items/{id}`: 내 제품. `name brand cat status opened pao exp ing good bad moist gentle spread again tags memo ended summary source checkedAt ingBy`. `oy`는 올리브영 상품번호, `en`은 영어 제품명, `photo`는 저장한 사진 id, `color`와 `cap`은 병 색상. `ingBy`는 전성분 출처: `photo` 사진, `part` 사진 일부, `web` 웹(대조 필요), `other` 해외판이나 다른 버전일 수 있음, 빈 값은 직접 입력이나 확인됨
+- `items/{id}`: 내 제품. `name brand cat status opened pao exp ing like pros[] cons[] again tags memo ended summary source checkedAt ingBy`. `like`는 만족도 -5~+5, `pros`와 `cons`는 선택한 이유. 예전 기록의 `good` `bad`(0~10)는 읽을 때 같은 눈금으로 바꾼다. `memo`는 계산에 쓰지 않는다. `oy`는 올리브영 상품번호, `en`은 영어 제품명, `color`와 `cap`은 병 색상. `ingBy`는 전성분 출처: `photo` 사진, `part` 사진 일부, `web` 웹(대조 필요), `other` 해외판이나 다른 버전일 수 있음, 빈 값은 직접 입력이나 확인됨
 - `products/{id}`: 찾아둔 제품. `name brand cat price pao ing source checkedAt summary by verified rec`. `rec`은 취향으로 찾은 제품. AI가 찾고 아직 대조하지 않은 것은 `verified: false`. `match`는 전성분이 맞는 정도: `same` 같은 제품, `other` 해외판이나 다른 버전일 수 있음, `part` 일부(저장 안 함)
 - `wants/{id}`: 자동으로 못 찾은 제품. `name at`
 - `profile/me`: `types worries avoid[{name, by}]`

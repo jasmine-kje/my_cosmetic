@@ -25,7 +25,7 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 3. 아래 기능을 선언한다. 페이지 주인만 읽고 쓰는 설정이므로 느슨하게 바꾸지 않는다.
 
    ```json
-   {"db": {"rules": [{"path": "", "read": "owner", "write": "owner"}]}, "downloads": {}, "assets": {}, "sample": {"webSearch": true, "images": true}}
+   {"db": {"rules": [{"path": "", "read": "owner", "write": "owner"}]}, "downloads": {}, "sample": {"webSearch": true, "images": true}}
    ```
 
    만들 때 `sample`을 함께 선언할 수 없으면 `db`와 `downloads`로 만든 뒤 전체 선언을 다시 한다.
