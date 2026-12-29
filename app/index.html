@@ -185,14 +185,15 @@ dialog::backdrop{background:#3b2f3a80}.g{display:grid;grid-template-columns:repe
 /* 판정 규칙은 logic.js, 성분 사전은 dict.js */
 const {REACT,ROLES,TYPES,WORRIES,norm,parse,customMap,roleHits,isBad,isGood,dislike,PROS,CONS,score,suspects,hit,judge,taste}=Cosmetic;
 const CATS=[['toner','토너'],['serum','세럼·앰플'],['cream','크림·로션'],['sun','선케어'],['clean','클렌징'],['mask','마스크팩'],['makeup','메이크업'],['body','헤어·바디']];
-/* 아티팩트는 외부 이미지를 못 띄워서 올리브영 상품 페이지로 연결한다. 상품번호를 알면 짧은 주소로, 모르면 앞 단어만으로 검색 */
+/* 아티팩트는 외부 이미지를 못 띄워서 올리브영으로 연결한다 */
 const oyNo=s=>(/(?:goodsNo|sndVal)=(A\d{12})(?!\d)/.exec(s||'')||/^(A\d{12})$/.exec(s||'')||[])[1]||'';
 /* 검색어: AI가 준 짧은 이름, 없으면 제품명에서 브랜드·괄호·용량을 뺀다. 남은 말이 한 단어면 브랜드를 붙인다 */
 function oyQuery(p){const c=s=>String(s||'').replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\d+(\.\d+)?\s*(ml|g|매|ea)(?![a-z])/gi,' ').replace(/\s+/g,' ').trim(),b=c(p.brand),n=c(p.q)||c(p.name);
   const w=(b&&n.startsWith(b)?n.slice(b.length):n).trim();return(w.split(' ').length>1?w:[b,w].filter(Boolean).join(' ')).slice(0,40)}
 const btn=(u,t)=>`<a class="btn" href="${u}" target="_blank" rel="noopener">${t}</a>`;
-/* 사진과 이름이 함께 나오는 올리브영 검색 결과로 연결한다. 상품번호가 확인된 제품은 상세 페이지도 붙인다 */
-const oyLink=p=>{const no=oyNo(p.oy),q=oyQuery(p);return(q?btn('https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query='+encodeURIComponent(q),'올리브영 사진'):'')+(no?btn('https://m.oliveyoung.co.kr/m/G.do?goodsNo='+no,'상세 페이지'):'')};
+/* 상품번호가 확인되면 번호로 검색해 그 제품 하나만 보여주고, 실제 상품 페이지는 따로 연결한다. 모르면 이름 검색 하나만 둔다. 용량은 조금만 달라도 결과가 비므로 검색어에 넣지 않는다 */
+const oyFind=q=>'https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query='+encodeURIComponent(q);
+const oyLink=p=>{const no=oyNo(p.oy),q=oyQuery(p);return no?btn(oyFind(no),'사진')+btn('https://m.oliveyoung.co.kr/m/G.do?goodsNo='+no,'상품 페이지'):q?btn(oyFind(q),'올리브영 검색'):''};
 /* AI가 적은 상품번호는 틀릴 수 있다. 검색이 실제로 돌려준 출처의 주소와 제목이 제품명과 맞을 때만 쓴다 */
 function sureNo(name,sources){const f=s=>String(s||'').toLowerCase().replace(/[^0-9a-z가-힣]/g,''),w=String(name).replace(/\([^)]*\)|\[[^\]]*\]/g,' ').split(/\s+/).filter(x=>x&&!/^\d+(ml|g|매)$/i.test(x)).map(f).filter(Boolean),ml=(/(\d+)\s*(ml|g|매)/i.exec(name)||[])[0];
   const l=(sources||[]).map(s=>({no:/(^|\.)oliveyoung\.co\.kr$/.test((()=>{try{return new URL(s.url).hostname}catch{return''}})())?oyNo(s.url):'',t:f(s.title)})).filter(x=>x.no&&w.length&&w.every(k=>x.t.includes(k)));
