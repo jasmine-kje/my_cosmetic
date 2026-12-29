@@ -191,9 +191,8 @@ const oyNo=s=>(/(?:goodsNo|sndVal)=(A\d{12})(?!\d)/.exec(s||'')||/^(A\d{12})$/.e
 function oyQuery(p){const c=s=>String(s||'').replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\d+(\.\d+)?\s*(ml|g|매|ea)(?![a-z])/gi,' ').replace(/\s+/g,' ').trim(),b=c(p.brand),n=c(p.q)||c(p.name);
   const w=(b&&n.startsWith(b)?n.slice(b.length):n).trim();return(w.split(' ').length>1?w:[b,w].filter(Boolean).join(' ')).slice(0,40)}
 const btn=(u,t)=>`<a class="btn" href="${u}" target="_blank" rel="noopener">${t}</a>`;
-/* 상품번호가 확인되면 번호로 검색해 그 제품 하나만 보여주고, 실제 상품 페이지는 따로 연결한다. 모르면 이름 검색 하나만 둔다. 용량은 조금만 달라도 결과가 비므로 검색어에 넣지 않는다 */
-const oyFind=q=>'https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query='+encodeURIComponent(q);
-const oyLink=p=>{const no=oyNo(p.oy),q=oyQuery(p);return no?btn(oyFind(no),'사진')+btn('https://m.oliveyoung.co.kr/m/G.do?goodsNo='+no,'상품 페이지'):q?btn(oyFind(q),'올리브영 검색'):''};
+/* 버튼은 하나만 둔다. 상품번호가 확인되면 그 제품 페이지를 바로 열고, 모르면 이름 검색 결과를 연다. 용량은 조금만 달라도 결과가 비므로 검색어에 넣지 않는다 */
+const oyLink=p=>{const no=oyNo(p.oy),q=oyQuery(p);return no||q?btn(no?'https://m.oliveyoung.co.kr/m/G.do?goodsNo='+no:'https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query='+encodeURIComponent(q),'올리브영 검색'):''};
 /* AI가 적은 상품번호는 틀릴 수 있다. 검색이 실제로 돌려준 출처의 주소와 제목이 제품명과 맞을 때만 쓴다 */
 function sureNo(name,sources){const f=s=>String(s||'').toLowerCase().replace(/[^0-9a-z가-힣]/g,''),w=String(name).replace(/\([^)]*\)|\[[^\]]*\]/g,' ').split(/\s+/).filter(x=>x&&!/^\d+(ml|g|매)$/i.test(x)).map(f).filter(Boolean),ml=(/(\d+)\s*(ml|g|매)/i.exec(name)||[])[0];
   const l=(sources||[]).map(s=>({no:/(^|\.)oliveyoung\.co\.kr$/.test((()=>{try{return new URL(s.url).hostname}catch{return''}})())?oyNo(s.url):'',t:f(s.title)})).filter(x=>x.no&&w.length&&w.every(k=>x.t.includes(k)));
