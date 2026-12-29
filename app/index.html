@@ -134,7 +134,8 @@ td i{font-style:normal;font-weight:700;display:inline-block;min-width:32px;borde
 </form></dialog>
 <dialog id="add" aria-labelledby="n-title"><div class="top"><h2 id="n-title" tabindex="-1" autofocus style="outline:0">제품 추가</h2><button data-act="aclose">닫기</button></div>
 <div id="n-ask" class="stack" style="margin-top:14px"><label>제품 이름<input id="n-name" maxlength="120" autocomplete="off" placeholder="대충 적어도 돼요. 예: 에스트라 크림"></label>
-<div id="n-pics"><label class="pick" for="n-file">사진 넣기<input id="n-file" type="file" accept="image/*" multiple></label><div id="n-thumbs"></div><p class="s" style="margin:8px 0 0">앞면, 전성분, 사용기한을 각각 가까이서 찍으면 잘 읽어요. 사진은 읽는 데만 쓰고 저장하지 않아요.</p></div></div>
+<div id="n-pics"><label class="pick" for="n-file">사진 넣기<input id="n-file" type="file" accept="image/*" multiple></label><p class="s" style="margin:8px 0 0">앞면, 전성분, 사용기한을 각각 가까이서 찍으면 잘 읽어요. 사진은 읽는 데만 쓰고 저장하지 않아요.</p></div></div>
+<div id="n-thumbs"></div>
 <div id="n-out" aria-live="polite"></div></dialog>
 <dialog id="info" aria-labelledby="i-title"><div class="top"><h2 id="i-title" tabindex="-1" autofocus style="outline:0"></h2><button data-act="iclose">닫기</button></div><div id="i-body"></div></dialog>
 <div id="toast" role="status" hidden></div>
@@ -145,6 +146,8 @@ nav button{background:none;border-color:transparent;box-shadow:none;min-height:5
 .life{display:flex;gap:16px;align-items:center;margin:12px 0}.life svg{width:92px;height:166px;flex:none}.life>div{flex:1}.big{font-size:58px;line-height:1}.meter{height:22px;border:2px solid var(--ink);border-radius:99px;overflow:hidden;margin:8px 0;background:#fff}.meter div{height:100%;border-right:2px solid var(--ink)}
 .pick{position:relative;display:inline-flex;align-items:center;min-height:44px;border:2px solid var(--ink);border-radius:14px;padding:7px 16px;background:var(--aqua);box-shadow:var(--sh);cursor:pointer}.pick input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}.pick:focus-within{outline:3px solid var(--pink);outline-offset:2px}
 #n-thumbs{display:flex;gap:8px;flex-wrap:wrap}#n-thumbs img{width:72px;height:72px;object-fit:cover;border:2px solid var(--ink);border-radius:12px;margin-top:10px}
+#n-thumbs.big img{width:auto;max-width:100%;height:190px;object-fit:contain;background:#fff}
+a.btn{display:inline-flex;align-items:center;min-height:44px;border:2px solid var(--ink);border-radius:99px;padding:5px 14px;font-weight:600;color:inherit;text-decoration:none;background:var(--aqua)}
 #n-out{margin-top:18px}.note{background:var(--panel);border:2px solid var(--ink);border-radius:14px;padding:12px 14px}#f-note .note{margin-top:14px}.note ul{margin:4px 0 0;padding-left:18px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0 0 16px}dt{color:var(--soft)}dd{margin:0;font-weight:700}
 dialog{border:2px solid var(--ink);border-radius:24px;background:var(--bg);color:var(--ink);padding:20px;width:min(640px,calc(100vw - 20px));max-height:92vh;max-height:92dvh;overflow:auto}
@@ -160,6 +163,8 @@ dialog::backdrop{background:#21189c99}.g{display:grid;grid-template-columns:repe
 /* 판정 규칙은 logic.js, 성분 사전은 dict.js */
 const {REACT,ROLES,TYPES,WORRIES,norm,parse,customMap,roleHits,isBad,isGood,dislike,suspects,hit,judge,taste}=Cosmetic;
 const CATS=[['toner','토너'],['serum','세럼·앰플'],['cream','크림·로션'],['sun','선케어'],['clean','클렌징'],['mask','마스크팩'],['makeup','메이크업'],['body','헤어·바디']];
+/* 아티팩트는 외부 이미지를 못 띄워서 이미지 검색을 새 창으로 연다 */
+const picLink=p=>`<a class="btn" href="https://search.naver.com/search.naver?where=image&amp;query=${encodeURIComponent([(p.name||'').includes(p.brand||'')?'':p.brand,p.name].filter(Boolean).join(' '))}" target="_blank" rel="noopener">사진 보기</a>`;
 const NEEDS={건조해요:['보습','장벽'],예민해요:['진정','장벽'],트러블이나요:['각질·트러블','진정'],칙칙해요:['톤']};
 const day=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]):null};
 const addMonths=(d,n)=>{const r=new Date(d.getFullYear(),d.getMonth()+n,1),e=new Date(r.getFullYear(),r.getMonth()+1,0).getDate();r.setDate(Math.min(d.getDate(),e));return r};
@@ -214,9 +219,9 @@ function render(){
   $('pastlead').textContent=old.length?`${old.length}개를 써봤어요.`:'다 썼거나 중단한 제품의 성적표예요.';
   const num=(v,c)=>v==null?'–':c?`<i class="${c}">${+v}</i>`:+v;
   put($('past'),old.length?`<table><thead><tr><th scope="col">제품</th><th scope="col">굿</th><th scope="col">배드</th><th scope="col">보습</th><th scope="col">순함</th><th scope="col">발림</th></tr></thead><tbody>${old.map(i=>`<tr><th scope="row"><button data-act="edit" data-v="${esc(i.id)}" data-k="o-${esc(i.id)}">${esc(i.name)}</button><span class="s">${[catName(i.cat),i.status==='stop'?'중단':'',i.again==='yes'?'또 산다':i.again==='no'?'안 산다':''].filter(Boolean).join(' · ')}</span>${(i.tags||[]).length?`<div class="s rx">${esc(i.tags.join(', '))}</div>`:''}</th><td>${num(i.good,'gd')}</td><td>${num(i.bad,'bd')}</td><td>${num(i.moist)}</td><td>${num(i.gentle)}</td><td>${num(i.spread)}</td></tr>`).join('')}</tbody></table>`:'<p>예전에 써본 제품을 추가하고 점수를 매겨보세요. 점수가 쌓일수록 살까 말까가 정확해져요.</p>');
-  $('n-ask').hidden=add.step!=='ask';$('n-pics').hidden=$('f-pics').hidden=!pic;
+  $('n-ask').hidden=add.step!=='ask';$('n-thumbs').className=add.step==='pick'?'big':'';$('n-pics').hidden=$('f-pics').hidden=!pic;
   put($('n-out'),add.step==='busy'?`<div class="note"><b>${esc(add.msg)}</b><p class="s" style="margin:4px 0 0">1분쯤 걸릴 수 있어요.</p></div><div class="chips" style="margin-top:12px"><button data-act="again">그만하기</button></div>`:
-   add.step==='pick'?`<h3>${add.cands.length>1?'이 중에 있나요?':'이거 맞나요?'}</h3>${add.cands.map((c,i)=>`<div class="card"><h3>${esc(c.name)}</h3><span class="s">${esc([c.brand,catName(c.cat),c.note].filter(Boolean).join(' · '))}</span><div class="chips"><button class="go" data-act="yes" data-v="${i}">맞아요</button></div></div>`).join('')}<div class="chips" style="margin-top:16px"><button data-act="again">아니에요, 다시 찾기</button><button data-act="direct">직접 입력</button></div>`:
+   add.step==='pick'?`<h3>${add.cands.length>1?'이 중에 있나요?':'이거 맞나요?'}</h3>${add.cands.map((c,i)=>`<div class="card"><h3>${esc(c.name)}</h3><span class="s">${esc([c.brand,catName(c.cat),c.note].filter(Boolean).join(' · '))}</span><div class="chips"><button class="go" data-act="yes" data-v="${i}">맞아요</button>${picLink(c)}</div></div>`).join('')}<div class="chips" style="margin-top:16px"><button data-act="again">아니에요, 다시 찾기</button><button data-act="direct">직접 입력</button></div>`:
    `${add.msg?`<p><b>${esc(add.msg)}</b></p>`:''}<div class="chips"><button class="go" data-act="seek">찾아보기</button><button data-act="direct">직접 입력</button></div>`);
   const it=items.find(x=>x.id===st.info);if(it){const e=expiry(it),P=e.pct===null?null:Math.round(e.pct*100),d=x=>day(x)?fmt(day(x)):'없음';$('i-title').textContent=it.name;
     put($('i-body'),`<div class="life">${bottle(it.cat,e.pct,near60(e)?'worry':'happy','bi')}<div>${P===null?`<h3>${it.status==='new'?'아직 안 뜯었어요':'날짜가 더 필요해요'}</h3><p class="s">${it.status==='new'?'개봉하면 남은 기간을 %로 보여줘요.':'개봉일과 사용기간을 넣으면 %로 보여줘요.'}</p>`:`<div class="big">${P}%</div><b>${e.left<0?'기한이 지났어요':'남았어요'}</b><div class="meter" role="img" aria-label="${P}% 남음"><div style="width:${P}%;background:${near60(e)?'var(--hot)':JELLY[it.cat]||'var(--aqua)'}"></div></div>`}</div></div>
@@ -241,11 +246,11 @@ function render(){
   $('m-auto').hidden=st.mode!=='auto';$('m-name').hidden=st.mode!=='name';
   put($('modes'),chip('mode','auto','알아서 10개',st.mode==='auto')+chip('mode','name','이름으로 찾기',st.mode==='name'));
   put($('basis'),tst.keys.length?`<div class="card" style="margin:0"><b>${tst.liked?'좋았던 제품':'지금 쓰는 제품'} ${tst.from.length}개가 기준이에요</b><p class="s">${esc(tst.from.join(', '))}</p><b>찾을 때 볼 성분</b><p class="s" style="margin:0">${esc(tst.keys.join(', '))}</p>${tst.liked?'':'<p class="s" style="margin:8px 0 0">굿 7점 이상, 배드 3점 이하인 제품이 생기면 그걸 기준으로 바꿔요.</p>'}</div>`:need.length?`<div class="card" style="margin:0"><b>좋았던 제품 ${need.length}개의 전성분부터 찾고 시작해요</b><p class="s" style="margin:0">${esc(need.map(i=>i.name).join(', '))}</p></div>`:'<div class="card" style="margin:0"><b>기준이 될 제품이 필요해요</b><p class="s" style="margin:0">잘 맞았던 제품을 하나 이상 올리고 굿 점수를 7점 이상 주세요.</p></div>');
-  put($('findbar'),!(ai&&web)?'<span class="s">여기서는 자동으로 찾을 수 없어요. 클로드 대화에서 “내 취향으로 10개 찾아서 넣어줘”나 “이 제품 넣어줘”라고 해주세요.</span>':finding?`<button data-act="halt" data-k="halt">${stop?'멈추는 중이에요':'그만 찾기'}</button>`:st.mode==='auto'?`<button class="go" data-act="auto" data-k="auto" ${tst.keys.length||need.length?'':'disabled'}>알아서 10개 채우기</button>`:'<button class="go" data-act="find" data-k="find">찾아서 넣기</button>'+(blank.length?`<button data-act="blank" data-k="blank">전성분 없는 내 제품 ${blank.length}개 불러오기</button>`:''));
+  put($('findbar'),!(ai&&web)?'<span class="s">지금은 자동으로 찾을 수 없어요. 제품 추가에서 직접 입력하거나, 잠시 후 페이지를 다시 열어보세요.</span>':finding?`<button data-act="halt" data-k="halt">${stop?'멈추는 중이에요':'그만 찾기'}</button>`:st.mode==='auto'?`<button class="go" data-act="auto" data-k="auto" ${tst.keys.length||need.length?'':'disabled'}>알아서 10개 채우기</button>`:'<button class="go" data-act="find" data-k="find">찾아서 넣기</button>'+(blank.length?`<button data-act="blank" data-k="blank">전성분 없는 내 제품 ${blank.length}개 불러오기</button>`:''));
   put($('findlog'),flog.map(f=>`<div class="row"><div><h3>${esc(f.n)}</h3></div><span class="s">${esc(f.t)}</span></div>`).join(''));
-  put($('wants'),wants.length?`<h3 style="margin-top:22px">못 찾은 제품</h3><p class="s">클로드 대화에서 “내 화장대 못 찾은 제품 채워줘”라고 하면 이 목록을 보고 찾아요.</p>${wants.map(x=>`<div class="row"><div><b>${esc(x.name)}</b></div><button data-act="unwant" data-v="${esc(x.id)}">빼기</button></div>`).join('')}`:'');
+  put($('wants'),wants.length?`<h3 style="margin-top:22px">못 찾은 제품</h3><p class="s">브랜드나 용량을 더 적으면 찾을 수도 있어요. 손에 있다면 제품 추가에서 전성분 사진을 넣는 게 가장 정확해요.</p>${wants.map(x=>`<div class="row"><div><b>${esc(x.name)}</b></div><div class="chips" style="flex:none">${ai&&web?`<button data-act="retry" data-v="${esc(x.id)}" ${finding?'disabled':''}>고쳐서 다시 찾기</button>`:''}<button data-act="unwant" data-v="${esc(x.id)}">빼기</button></div></div>`).join('')}`:'');
   const cat=prods.map(p=>({p,j:judge(p,ctx)})).sort((a,b)=>(b.j?.score??-1)-(a.j?.score??-1));
-  put($('catalog'),cat.length?cat.map(({p,j})=>`<div class="card"><h3>${esc(p.name)}</h3><span class="s">${esc([p.brand,catName(p.cat),p.price,p.rec&&'취향 추천'].filter(Boolean).join(' · '))}</span>${j&&j.score!==null?`<p style="margin:8px 0 0"><b>${j.score}점 · ${esc(j.t)}</b>${j.rows[0]?`<br><span class="s">${esc(j.rows[0].t)}</span>`:''}</p>`:''}${p.verified===false?'<p class="rx" style="margin:8px 0 0">AI가 찾은 정보예요. 성분표와 대조해 주세요.</p>':''}${sumHtml(p)}<div class="chips">${p.verified===false?`<button data-act="pok" data-v="${esc(p.id)}">대조했어요</button>`:''}<button data-act="pcheck" data-v="${esc(p.id)}" data-k="pc-${esc(p.id)}">살까 말까</button><button data-act="padd" data-v="${esc(p.id)}" data-k="pa-${esc(p.id)}">화장대에 올리기</button><button data-act="pdel" data-v="${esc(p.id)}" data-k="pd-${esc(p.id)}">${armed===p.id?'한 번 더 눌러 삭제':'삭제'}</button></div></div>`).join(''):`<p>${ready.products?'아직 찾아둔 제품이 없어요.':'불러오는 중이에요.'}</p>`);
+  put($('catalog'),cat.length?cat.map(({p,j})=>`<div class="card"><h3>${esc(p.name)}</h3><span class="s">${esc([p.brand,catName(p.cat),p.price,p.rec&&'취향 추천'].filter(Boolean).join(' · '))}</span>${j&&j.score!==null?`<p style="margin:8px 0 0"><b>${j.score}점 · ${esc(j.t)}</b>${j.rows[0]?`<br><span class="s">${esc(j.rows[0].t)}</span>`:''}</p>`:''}${p.verified===false?'<p class="rx" style="margin:8px 0 0">AI가 찾은 정보예요. 성분표와 대조해 주세요.</p>':''}${sumHtml(p)}<div class="chips">${p.verified===false?`<button data-act="pok" data-v="${esc(p.id)}">대조했어요</button>`:''}<button data-act="pcheck" data-v="${esc(p.id)}" data-k="pc-${esc(p.id)}">살까 말까</button><button data-act="padd" data-v="${esc(p.id)}" data-k="pa-${esc(p.id)}">화장대에 올리기</button>${picLink(p)}<button data-act="pdel" data-v="${esc(p.id)}" data-k="pd-${esc(p.id)}">${armed===p.id?'한 번 더 눌러 삭제':'삭제'}</button></div></div>`).join(''):`<p>${ready.products?'아직 찾아둔 제품이 없어요.':'불러오는 중이에요.'}</p>`);
 
   put($('types'),TYPES.map(t=>chip('type',t,t,(prof.types||[]).includes(t))).join(''));
   put($('worries'),WORRIES.map(t=>chip('worry',t,t,(prof.worries||[]).includes(t))).join(''));
@@ -302,6 +307,12 @@ async function shots(files){
   return out.filter(Boolean)}
 const readPhotos=async(files,signal)=>cleanPhoto(await ai.json(PHOTO,{images:await shots(files),modelTier:'default',cache:false,signal}));
 const picWhy=e=>e?.code==='image_rejected'?'이 사진은 읽을 수 없어요. JPG나 PNG로 다시 넣어주세요':e?.code==='images_unavailable'?'여기서는 사진을 읽을 수 없어요':why(e);
+const PICK='vanity-pick';
+const keepPick=()=>{try{localStorage.setItem(PICK,JSON.stringify({at:Date.now(),past:add.past,q:$('n-name').value,cands:add.cands,got:add.got}))}catch{}};
+const dropPick=()=>{try{localStorage.removeItem(PICK)}catch{}};
+function backToPick(){if(st.open||$('add').open||$('info').open)return;let p;try{p=JSON.parse(localStorage.getItem(PICK))}catch{}
+  if(!p||!Array.isArray(p.cands)||!p.cands.length||!(Date.now()-p.at<18e5)){dropPick();return}
+  openAdd(!!p.past);add.step='pick';add.cands=p.cands;add.got=p.got||null;$('n-name').value=p.q||'';render()}
 function openAdd(past){if(!ai){openForm(past?{status:'done'}:{});return}add={step:'ask',past,files:[],got:null,cands:[],msg:'',ctl:null};$('n-name').value='';$('n-file').value='';thumbs();$('n-title').textContent=past?'지난 제품 추가':'제품 추가';render();$('add').showModal()}
 function thumbs(){const t=$('n-thumbs');t.querySelectorAll('img').forEach(i=>URL.revokeObjectURL(i.src));t.replaceChildren(...add.files.map((f,i)=>{const m=new Image;m.src=URL.createObjectURL(f);m.alt=`넣은 사진 ${i+1}`;return m}))}
 /* 화면을 닫거나 그만두면 늦게 온 답을 버린다 */
@@ -350,7 +361,7 @@ const addAvoid=(name,by)=>{name=name.trim();if(!name)return;if((prof.avoid||[]).
 const ACT={
  tab(v){st.tab=v;scrollTo(0,0)},cat(v){st.cat=v},need(v){st.need=st.need===v?'':v},
  new(){openAdd(false);return 1},newpast(){openAdd(true);return 1},aclose(){$('add').close();return 1},direct(){const g=add.got;openForm({name:$('n-name').value.trim()||g?.name||'',brand:g?.brand||'',...(g?{cat:g.cat,ing:g.ing,ingBy:g.full?'photo':g.ing?'part':'',exp:g.exp,pao:g.pao,note:['사진에서 읽은 내용을 넣어뒀어요']}:{}),...(add.past?{status:'done'}:{})});return 1},
- again(){add.ctl?.abort();add.step='ask';add.msg=''},
+ again(){dropPick();add.ctl?.abort();add.step='ask';add.msg=''},
  seek(){const q=$('n-name').value.trim(),a=add;if(!q&&!a.files.length){toast('이름을 적거나 사진을 넣어주세요');return}
   step(a.files.length&&!a.got?'사진을 읽는 중이에요':'제품을 찾는 중이에요',async(signal,live)=>{
    if(a.files.length&&!a.got){const g=await readPhotos(a.files,signal);if(!live())return;a.got=g}
@@ -362,7 +373,7 @@ const ACT={
    else if(!had.length&&web){a.msg='비슷한 제품을 찾는 중이에요';render();const v=await ai.json(guessPrompt([q,g?.brand,g?.name].filter(Boolean).join(' / ')),{webSearch:true,modelTier:'default',cache:false,signal});if(!live())return;c=(Array.isArray(v?.items)?v.items:[]).map(x=>({name:str(x?.name,120),brand:str(x?.brand,60),cat:okCat(x?.cat),note:str(x?.note,60)})).filter(x=>x.name)}
    if(!c.length&&g?.name)c=[{name:g.name,brand:g.brand,cat:g.cat,note:'사진에서 읽었어요'}];
    a.cands=c.filter((x,i)=>c.findIndex(y=>same(y.name,x.name))===i).slice(0,3);
-   if(a.cands.length){a.step='pick';a.msg=''}else{a.step='ask';a.msg='맞는 제품을 못 찾았어요. 브랜드까지 적거나 사진을 넣어보세요.'}render()});return 1},
+   if(a.cands.length){a.step='pick';a.msg='';keepPick()}else{a.step='ask';a.msg='맞는 제품을 못 찾았어요. 브랜드까지 적거나 사진을 넣어보세요.'}render()});return 1},
  yes(v){const a=add,c=a.cands[+v],g=a.got;if(!c)return;
   step(g?.full?'정리하는 중이에요':'전성분을 찾는 중이에요',async(signal,live)=>{
    let p=c.pid?prods.find(x=>x.id===c.pid):null;const memo=[];
@@ -387,6 +398,7 @@ const ACT={
  type(v){saveProf({types:flip(prof.types,v)})},worry(v){saveProf({worries:flip(prof.worries,v)})},
  unavoid(v){saveProf({avoid:(prof.avoid||[]).filter(a=>a.name!==v)})},avoidit(v){addAvoid(v,'app')},
  pok(v){save(()=>db.doc('products/'+v).update({verified:true}),'확인한 정보로 표시했어요')},
+ retry(v){const w=wants.find(x=>x.id===v);if(!w)return;st.mode='name';$('w-names').value=w.name;render();$('w-names').focus();return 1},
  unwant(v){save(()=>db.doc('wants/'+v).delete())},
  blank(){$('w-names').value=items.filter(i=>!parse(i.ing).length).slice(0,5).map(i=>[i.brand,i.name].filter(Boolean).join(' ')).join('\n')},
  mode(v){st.mode=v},halt(){stop=true},
@@ -399,6 +411,7 @@ const ACT={
    try{const p=await lookup(f.n);
     if(!p){if(!wants.some(w=>same(w.name,f.n)))await db.collection('wants').doc().set({name:f.n,at:isoToday()});f.t='전성분을 못 찾아서 목록에 남겼어요'}
     else f.t=p.old?'이미 있는 정보를 썼어요':`성분 ${parse(p.ing).length}개를 저장했어요`;
+    if(p)for(const w of wants.filter(w=>same(w.name,f.n)))await db.doc('wants/'+w.id).delete();
     f.ok=1}catch(e){f.t=why(e);if(halts(e))break}
    render();}
   const done=flog.filter(f=>f.ok).map(f=>f.n);$('w-names').value=$('w-names').value.split('\n').filter(x=>x.trim()&&!done.includes(x.trim().slice(0,120))).join('\n');
@@ -442,7 +455,7 @@ $('f').addEventListener('submit',async e=>{e.preventDefault();const o={};FIELDS.
   const id=st.edit;if(await save(()=>id?db.doc('items/'+id).update(o):db.collection('items').doc().set(o),past(o)?'지난 제품에 적었어요':id?'기록했어요':'화장대에 올렸어요'))$('dlg').close()});
 $('avoidform').addEventListener('submit',async e=>{e.preventDefault();if(await addAvoid($('a-name').value,'me'))$('a-name').value=''});
 $('dlg').addEventListener('close',()=>{st.open=false;armed=false;render();snap()});
-$('add').addEventListener('close',()=>{add.ctl?.abort();add={...add,files:[],got:null,step:'ask',msg:''};thumbs()});
+$('add').addEventListener('close',()=>{dropPick();add.ctl?.abort();add={...add,files:[],got:null,step:'ask',msg:''};thumbs()});
 $('n-file').addEventListener('change',e=>{add.files=[...e.target.files].slice(0,Math.min(4,pic?.maxCount||1));add.got=null;thumbs()});
 $('n-name').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();ACT.seek()}});
 $('f-ing').addEventListener('input',()=>{if(st.extra.ingBy){st.extra.ingBy='';showNote()}});
@@ -481,7 +494,7 @@ function start(d){
   $('pal1').innerHTML=bottle('cream',.1,'sleep','p1')+bottle('toner',.1,'sleep','p2');$('pal2').innerHTML=bottle('serum',.8,'happy','p3')+bottle('mask',.6,'worry','p4');$('pal4').innerHTML=bottle('clean',.8,'happy','p7')+bottle('serum',.5,'happy','p8');$('pal3').innerHTML=bottle('sun',.9,'happy','p5')+bottle('body',.7,'happy','p6');
   if(d&&d.st){st={...st,...d.st};KEEP.forEach((k,i)=>{if(d.v&&d.v[i]!=null)$(k).value=d.v[i]})}
   render();if(st.open)showForm();else st.info=null;connect();
-  (async()=>{try{dl=await window.claude?.use('downloads')||null}catch{}try{ai=await window.claude?.use('sample')||null;if(ai){const l=await ai.limits();web=!!l.webSearch;pic=l.images||null}render()}catch{}})();
+  (async()=>{try{dl=await window.claude?.use('downloads')||null}catch{}try{ai=await window.claude?.use('sample')||null;if(ai){const l=await ai.limits();web=!!l.webSearch;pic=l.images||null}render();if(ai)backToPick()}catch{}})();
 }
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
