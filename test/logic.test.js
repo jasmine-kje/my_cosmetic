@@ -1,0 +1,57 @@
+const test = require('node:test'), assert = require('node:assert/strict');
+require('../app/dict.js'); require('../app/logic.js');
+const C = globalThis.Cosmetic;
+const it = (id, ing, good, bad, tags = []) => ({ id, name: id, ing, good, bad, tags });
+const J = (ing, ctx = {}, p = {}) => C.judge({ ing, ...p }, ctx);
+
+test('전성분을 순서대로 나누고 이름을 통일한다', () => {
+  assert.deepEqual(C.parse('정제수, 글리세린,1,2-헥산다이올, 향료(Fragrance), Panthenol 5%'), ['정제수', '글리세린', '1,2-헥산다이올', '향료', '판테놀']);
+});
+test('기록도 피부 정보도 리뷰도 없으면 점수를 내지 않는다', () => {
+  const r = J('정제수,판테놀'); assert.equal(r.k, 'unknown'); assert.equal(r.score, null);
+});
+test('피하는 성분은 다른 점수가 좋아도 20점을 넘지 못한다', () => {
+  const r = J('정제수,세라마이드엔피,판테놀,향료', { prof: { types: ['건성'], avoid: [{ name: '향료' }] } });
+  assert.equal(r.k, 'no'); assert.ok(r.score <= 20);
+});
+test('알코올을 피해도 지방알코올은 걸리지 않는다', () => {
+  assert.deepEqual(C.hit('알코올', ['세틸알코올', '변성알코올', '에탄올']), ['변성알코올', '에탄올']);
+});
+test('피부 타입에 따라 같은 제품의 점수가 달라진다', () => {
+  const ing = '정제수,시어버터,세라마이드엔피', f = t => J(ing, { prof: { types: [t] } }).score;
+  assert.ok(f('건성') > 50); assert.ok(f('지성') < 50);
+});
+test('고민도 반영된다', () => {
+  assert.ok(J('정제수,나이아신아마이드', { prof: { worries: ['잡티'] } }).score > 50);
+});
+test('앞쪽에 있을수록 영향이 크다', () => {
+  const tail = Array.from({ length: 20 }, (_, i) => '성분' + i).join(','), prof = { types: ['민감성'] };
+  assert.ok(J('정제수,향료,' + tail, { prof }).score < J('정제수,' + tail + ',향료', { prof }).score);
+  assert.ok(C.sim(['a', 'b', 'c', 'd'], ['a', 'b', 'x', 'y']) > C.sim(['c', 'd', 'a', 'b'], ['x', 'y', 'a', 'b']));
+});
+test('나와 같은 피부의 나쁜 후기는 더 크게, 많이 읽을수록 더 크게 깎는다', () => {
+  const sm = (skin, read) => ({ summary: { read, cases: [{ skin: [skin], effect: 'bad', what: '좁쌀', n: 1 }] } }), prof = { types: ['민감성'] };
+  const f = (s, r) => J('정제수,물질', { prof }, sm(s, r)).score;
+  assert.ok(f('민감성', 20) < f('건성', 20)); assert.ok(f('민감성', 20) < f('민감성', 3));
+});
+test('의심 성분을 찾고, 있으면 60점을 넘지 못한다', () => {
+  const items = [it('b1', '정제수,글리세린,코코넛오일,A', 2, 8, ['좁쌀']), it('b2', '정제수,글리세린,코코넛오일,B', 3, 5, ['가려움']), it('g1', '정제수,글리세린,세라마이드엔피,콜레스테롤', 9, 0), it('g2', '정제수,글리세린,C', 8, 1)];
+  assert.deepEqual(C.suspects(items).list.map(x => x.n), ['코코넛오일']);
+  assert.ok(J('정제수,세라마이드엔피,콜레스테롤,코코넛오일', { items, prof: { types: ['건성', '민감성'] } }).score <= 60);
+  assert.equal(J('정제수,세라마이드엔피,콜레스테롤', { items }).k, 'yes');
+});
+test('향이나 가격 때문에 준 배드 점수로는 의심 성분을 만들지 않는다', () => {
+  assert.equal(C.suspects([it('b1', 'x,y', 1, 9), it('b2', 'x,z', 1, 9), it('g1', 'q', 9, 0), it('g2', 'w', 9, 0)]).list.length, 0);
+});
+test('이미 써보고 안 맞은 제품은 크게 깎는다', () => {
+  assert.ok(J('정제수,판테놀', { items: [it('크림', '정제수,판테놀', 1, 9)] }, { name: '크림' }).score <= 25);
+});
+test('보여주는 점수의 합이 최종 점수와 같다', () => {
+  const r = J('정제수,판테놀,세라마이드엔피', { prof: { types: ['건성'] } });
+  assert.equal(50 + r.rows.reduce((s, x) => s + x.p, 0), r.score);
+});
+test('사전에 추가한 분류가 바로 쓰인다', () => {
+  assert.deepEqual(J('신물질').unknown, ['신물질']);
+  const r = J('신물질', { prof: { worries: ['붉은기'] }, custom: [{ n: '신물질', r: ['진정', '없는역할'] }] });
+  assert.deepEqual(r.unknown, []); assert.ok(r.score > 50);
+});
