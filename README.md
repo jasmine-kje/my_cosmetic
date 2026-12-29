@@ -20,7 +20,7 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 1. 내 피부: 피부 타입, 고민, 피하는 성분을 고릅니다.
 2. 화장대: 제품 이름을 대충 적거나 사진을 넣으면 클로드가 찾아서 채워줍니다. 맞는지 확인하고 저장하세요. 페이지를 닫았다 다시 열어 남아 있는지 확인하세요.
 3. 지난 제품: 예전에 써본 제품에 점수를 매깁니다.
-4. 살까 말까: 찾아둔 제품을 고르거나 전성분을 붙여넣고 점수를 봅니다.
+4. 살까 말까: 찾아둔 제품을 고르거나 이름으로 찾거나 성분표를 찍어 점수를 봅니다.
 5. 찾기: "알아서 10개"는 좋았던 제품과 성분이 비슷한 제품을, "이름으로 찾기"는 적은 제품을 웹에서 찾아 저장합니다. 자동으로 찾은 전성분은 성분표와 대조하세요.
 
 클로드가 저장소를 읽지 못하거나 나중에 업데이트하고 싶다면 [INSTALL.md](INSTALL.md)를 보세요.
@@ -70,7 +70,7 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 
 ## DB
 
-- `items/{id}`: 내 제품. `name brand cat status opened pao exp ing good bad moist gentle spread again tags memo ended summary source checkedAt ingBy`. `ingBy`는 전성분 출처: `photo` 사진, `part` 사진 일부, `web` 웹(대조 필요), `other` 해외판이나 다른 버전일 수 있음, 빈 값은 직접 입력이나 확인됨
+- `items/{id}`: 내 제품. `name brand cat status opened pao exp ing good bad moist gentle spread again tags memo ended summary source checkedAt ingBy`. `oy`는 올리브영 상품번호. `ingBy`는 전성분 출처: `photo` 사진, `part` 사진 일부, `web` 웹(대조 필요), `other` 해외판이나 다른 버전일 수 있음, 빈 값은 직접 입력이나 확인됨
 - `products/{id}`: 찾아둔 제품. `name brand cat price pao ing source checkedAt summary by verified rec`. `rec`은 취향으로 찾은 제품. AI가 찾고 아직 대조하지 않은 것은 `verified: false`. `match`는 전성분이 맞는 정도: `same` 같은 제품, `other` 해외판이나 다른 버전일 수 있음, `part` 일부(저장 안 함)
 - `wants/{id}`: 자동으로 못 찾은 제품. `name at`
 - `profile/me`: `types worries avoid[{name, by}]`
