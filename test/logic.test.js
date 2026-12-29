@@ -83,3 +83,19 @@ test('메모는 계산에 영향을 주지 않는다', () => {
   const f = memo => J('정제수,판테놀', { items: [{ id: 'x', name: 'x', ing: '정제수,판테놀', memo }] });
   assert.deepEqual(f('최고'), f(''));
 });
+
+test('연고류 성분도 점수와 추천 기준에 쓰고, 찾을 종류에서는 뺀다', () => {
+  const o = { id: 'o', name: '연고', cat: 'oint', like: 5, ing: '정제수,알란토인,덱스판테놀' };
+  const t = C.taste([o, { id: 'c', name: '크림', cat: 'cream', like: 4, ing: '정제수,판테놀' }]);
+  assert.ok(t.keys.includes('알란토인')); assert.deepEqual(t.cats, ['cream']);
+  assert.ok(J('정제수,알란토인,덱스판테놀,글리세린', { items: [o] }).score > 50);
+  assert.ok(J(o.ing, { prof: { types: ['민감성'] } }, { cat: 'oint' }).score > 50);
+});
+test('의약품 성분 이름을 화장품 이름으로 맞춘다', () => {
+  assert.deepEqual(C.parse('덱스판테놀, 니코틴산아미드, 백색바셀린, 조합향료(프레쉬로즈향)'), ['판테놀', '나이아신아마이드', '페트롤라툼', '향료']);
+});
+test('해외 성분표를 쓴 제품은 추천 기준에서 뺀다', () => {
+  const a = { name: '가', like: 4, ing: '정제수,판테놀' }, b = { name: '나', like: 5, ing: '정제수,알란토인', ingBy: 'other', ingFrom: 'JP' };
+  assert.deepEqual(C.taste([a, b]).from, ['가']);
+  assert.deepEqual(C.taste([a, { ...b, ingFrom: '' }]).from, ['가', '나']);
+});

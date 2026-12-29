@@ -19,7 +19,7 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 
 1. 프로필: 피부 타입, 고민, 제외 성분을 고릅니다.
 2. 컬렉션 > 사용 중: 제품 이름을 대충 적거나 사진을 넣으면 클로드가 찾아서 채워줍니다. 맞는지 확인하고 저장하세요. 페이지를 닫았다 다시 열어 남아 있는지 확인하세요.
-3. 컬렉션 > 사용 이력: 예전에 써본 제품에 점수를 매깁니다.
+3. 컬렉션 > 전체 목록: 사용 중인 제품과 예전에 써본 제품을 함께 봅니다. 만족도를 매기면 추천이 정확해집니다.
 4. 분석 > 적합도: 저장 목록의 제품을 고르거나 이름으로 찾거나 성분표를 찍어 점수를 봅니다.
 5. 분석 > 추천: "맞춤 추천"는 좋았던 제품과 성분이 비슷한 제품을, "제품명 검색"는 적은 제품을 웹에서 찾아 저장합니다. 자동으로 찾은 전성분은 성분표와 대조하세요.
 6. 컬렉션 > 리뷰: 후기가 없는 제품만 골라 웹에서 모으고 요약합니다. 내 점수와 나란히 보고, 마음에 안 들면 지우거나 리뷰 캡처로 바꿀 수 있습니다.
@@ -67,14 +67,17 @@ app 폴더의 코드를 고치지 말고 그대로 써서 내 계정에 "내 화
 | 26~40 | 주의 |
 | 25 이하, 또는 제외 성분 있음 | 부적합 |
 
+연고·의약품(`cat: oint`)의 성분도 점수와 추천 기준에 씁니다. 추천 결과에는 화장품만 넣습니다.
+
 가중치는 경험적으로 잡은 값이며 의학적 진단이 아닙니다.
 
 ## DB
 
-- `items/{id}`: 내 제품. `name brand cat status opened pao exp ing like pros[] cons[] again tags memo ended summary source checkedAt ingBy`. `like`는 만족도 -5~+5, `pros`와 `cons`는 선택한 이유. 예전 기록의 `good` `bad`(0~10)는 읽을 때 같은 눈금으로 바꾼다. `memo`는 계산에 쓰지 않는다. `oy`는 올리브영 상품번호, `q`는 올리브영 검색어, `color`와 `cap`은 병 색상. `ingBy`는 전성분 출처: `photo` 사진, `part` 사진 일부, `web` 웹(대조 필요), `other` 해외판이나 다른 버전일 수 있음, 빈 값은 직접 입력이나 확인됨
+- `items/{id}`: 내 제품. `name brand cat status opened pao exp ing like pros[] cons[] again tags memo ended summary source checkedAt ingBy`. `like`는 만족도 -5~+5, `pros`와 `cons`는 선택한 이유. 예전 기록의 `good` `bad`(0~10)는 읽을 때 같은 눈금으로 바꾼다. `memo`는 계산에 쓰지 않는다. `oy`는 올리브영 상품번호, `q`는 예전 검색어로 지금은 쓰지 않음, `color`와 `cap`은 병 색상. `ingFrom`은 해외 성분표를 쓴 경우 그 나라(`US JP EU GB CN`)이고, 이런 제품은 추천 기준에서 뺀다. `ingBy`는 전성분 출처: `photo` 사진, `part` 사진 일부, `web` 웹(대조 필요), `other` 해외판이나 다른 버전일 수 있음, 빈 값은 직접 입력이나 확인됨
 - `products/{id}`: 찾아둔 제품. `name brand cat price pao ing source checkedAt summary by verified rec`. `rec`은 취향으로 찾은 제품. AI가 찾고 아직 대조하지 않은 것은 `verified: false`. `match`는 전성분이 맞는 정도: `same` 같은 제품, `other` 해외판이나 다른 버전일 수 있음, `part` 일부(저장 안 함)
 - `wants/{id}`: 자동으로 못 찾은 제품. `name at`
 - `profile/me`: `types worries avoid[{name, by}]`
+- `profile/ui`: 화면 설정. `font size color mode`
 - `dict/custom`: `entries[{n, r[], by}]`. 기본 사전보다 우선
 
 `summary`는 리뷰 원문 없이 요점만 둡니다.

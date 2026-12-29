@@ -57,6 +57,8 @@ const outside = l => (l || []).length > 0 && l.every(x => OUTSIDE.includes(x));
 const likeOf = i => i.like != null ? Math.max(-5, Math.min(5, +i.like)) : i.good != null && i.bad != null ? Math.round((i.good - i.bad) / 2) : i.good != null ? i.good - 5 : i.bad != null ? -Math.round(i.bad / 2) : null;
 const isGood = i => likeOf(i) >= 2 && !isBad(i) && !outside(i.pros);
 const dislike = i => isBad(i) || (likeOf(i) <= -2 && !outside(i.cons));
+// 해외 성분표는 국내 제품과 다를 수 있어 추천 기준에서 뺀다
+const foreign = i => !!i.ingFrom;
 const force = i => .6 + .1 * Math.abs(likeOf(i) ?? 4);
 // 고른 이유가 어떤 역할의 성분을 반기거나 꺼리는지
 const LIKE = { 보습: { 보습: 1, 장벽: .5 }, 산뜻함: { 유분: -1 }, 진정: { 진정: 1 }, 피부결: { '각질·트러블': 1 }, '톤 개선': { 톤: 1 }, 탄력: { 탄력: 1 } };
@@ -157,9 +159,10 @@ function judge(product, ctx) {
   return { k, t, score: blind ? null : score, rows: rows.sort((a, b) => Math.abs(b.p) - Math.abs(a.p)), limits, evidence, hits, n: list.length, unknown: list.filter(x => !known(x, cm)) };
 }
 
+// 연고류 성분도 기준에 넣지만, 찾을 종류(cats)에서는 뺀다. 추천은 화장품만 한다.
 // 비슷한 제품을 찾을 때 쓸 취향: 좋았던 제품(없으면 쓰고 있는 제품)에서 특징이 되는 성분
 function taste(items, custom) {
-  const cm = customMap(custom), has = items.filter(i => parse(i.ing).length), good = has.filter(isGood);
+  const cm = customMap(custom), has = items.filter(i => !foreign(i) && parse(i.ing).length), good = has.filter(isGood);
   const from = good.length ? good : has.filter(i => i.status === 'using' && !dislike(i)), sc = new Map();
   const skip = new Set(suspects(items).list.map(x => x.n));
   from.forEach(i => parse(i.ing).forEach((x, k) => {
@@ -168,8 +171,8 @@ function taste(items, custom) {
     if (r.includes('향 관련') || r.includes('자극 주의')) return;
     sc.set(x, (sc.get(x) || 0) + (r.length ? 1 : .4) * (.4 + weight(k)));
   }));
-  return { liked: good.length > 0, from: from.map(i => i.name), keys: [...sc].sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]), cats: [...new Set(from.map(i => i.cat).filter(Boolean))] };
+  return { liked: good.length > 0, from: from.map(i => i.name), keys: [...sc].sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]), cats: [...new Set(from.map(i => i.cat).filter(c => c && c !== 'oint'))] };
 }
 
-globalThis.Cosmetic = { PROS, CONS, score: likeOf, taste, REACT, ROLES, TYPES: Object.keys(SKIN), WORRIES: Object.keys(WORRY), norm, parse, weight, customMap, rolesOf, known, roleHits, isBad, isGood, dislike, suspects, hit, sim, judge };
+globalThis.Cosmetic = { PROS, CONS, score: likeOf, taste, REACT, ROLES, TYPES: Object.keys(SKIN), WORRIES: Object.keys(WORRY), norm, parse, weight, customMap, rolesOf, known, roleHits, isBad, isGood, dislike, foreign, suspects, hit, sim, judge };
 })();
