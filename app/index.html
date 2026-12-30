@@ -106,13 +106,21 @@ const again=()=>UI.v.mode==='system'&&UI.apply(UI.v);matchMedia('(prefers-color-
 .verdict ul,.sum{margin:8px 0;padding-left:20px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-top:12px}.card .chips{margin-top:12px}
 </style>
-<div class="head"><div class="w top"><div><h1>제품 추천</h1><p>성분 분석 기반 제품 추천</p></div></div></div>
+<div class="head"><div class="w top"><div><h1>상품 추천</h1><p>맞춤 추천 · 단일제품검색</p></div></div></div>
 <section class="w"><div class="chips" id="modes"></div>
-<div id="m-auto" class="stack" style="margin-top:20px"><div><h2>맞춤 추천</h2><p class="s" style="margin:0">추천 방식 선택 · 올리브영 등재 제품 한정</p></div><div class="kinds" id="rkind"></div><div id="rsub"></div><div id="rtype"><b>제품 유형</b> <span class="s">선택 항목 · 복수 선택</span><div class="chips" id="rcats" style="margin-top:8px"></div><div class="score" style="margin-top:18px"><div class="top"><b>추천 개수</b><output id="cnt-t" for="r-n"></output></div><div class="bi cnt"><input id="r-n" type="range" min="1" max="20" step="1" value="10" aria-label="추천 개수"><div class="ends"><span>1개</span><span>20개</span></div></div></div></div></div>
+<div id="m-auto" class="stack" style="margin-top:20px"><div><h2>맞춤 추천</h2><p class="s" style="margin:0">추천 방식 선택 · 올리브영 등재 스킨케어 한정</p></div><div class="kinds" id="rkind"></div><div id="rsub"></div><div id="rtype"><b>제품 유형</b> <span class="s">선택 항목 · 복수 선택</span><div class="chips" id="rcats" style="margin-top:8px"></div><div class="score" style="margin-top:18px"><div class="top"><b>추천 개수</b><output id="cnt-t" for="r-n"></output></div><div class="bi cnt"><input id="r-n" type="range" min="1" max="20" step="1" value="10" aria-label="추천 개수"><div class="ends"><span>1개</span><span>20개</span></div></div></div></div></div>
 <div id="m-one" class="stack" style="margin-top:20px" hidden><h2>단일제품검색</h2><p class="s">유사 제품명 검색 · 제품 확인 · 성분 분석</p><label>제품 이름<input id="w-one" maxlength="120" autocomplete="off" enterkeyhint="search" placeholder="예: 토리든 다이브인 세럼"></label></div>
 <div id="findbar"></div><div id="findrun" role="status"></div>
 <p class="s" id="f-cost" style="margin-top:12px">Claude 사용량 차감 · 완료 시까지 화면 유지</p>
 <div id="found" aria-live="polite"></div><div id="findlog"></div></section>
+</div>
+
+<div id="t-ingr" hidden>
+<div class="head"><div class="w top"><div><h1>성분 추천</h1><p>나의 리뷰·확정 성분 기준</p></div></div></div>
+<section class="w"><h2>맞춤 성분 분석</h2><div class="chips" id="iv" style="margin-top:12px"></div>
+<div id="ownform" hidden><form id="avoidform" style="margin-top:16px"><input id="a-name" aria-label="성분명" placeholder="성분명 입력 · 예: 향료" autocomplete="off"><div class="chips" style="margin-top:8px"><button type="button" class="go" data-act="ownadd" data-v="good">적합 확정</button><button type="button" class="go" data-act="ownadd" data-v="bad">부적합 확정</button></div></form><div id="ownpool"></div></div>
+<div id="insight"></div></section>
+<section class="w" id="sus"><h2>주의 성분</h2><p class="s">피부 반응 제품의 공통 성분 · 의학적 진단 아님 · 증상 지속 시 피부과 상담 권장</p><div id="suspects"></div></section>
 </div>
 
 <div id="t-recs" hidden>
@@ -126,16 +134,12 @@ const again=()=>UI.v.mode==='system'&&UI.apply(UI.v);matchMedia('(prefers-color-
 </div>
 
 <div id="t-skin" hidden>
-<div class="head"><div class="w top"><div><h1>피부 프로필</h1><p>적합도분석 기준</p></div></div></div>
+<div class="head"><div class="w top"><div><h1>피부 프로필</h1><p>적합도분석·맞춤 추천 기준</p></div></div></div>
 <section class="w" id="axes"></section>
 <section class="w two">
-<div class="stack"><div><h2>피부 타입</h2><div class="chips" id="types"></div></div>
-<div><h2>피부 고민</h2><div class="chips" id="worries"></div></div></div>
-<div class="stack"><h2>제외 성분</h2>
-<form id="avoidform" style="display:flex;gap:8px"><input id="a-name" aria-label="제외 성분명" placeholder="예: 향료" autocomplete="off"><button class="go" style="flex:none">추가</button></form>
-<div class="chips" id="avoid"></div></div>
+<div><h2>피부 타입</h2><div class="chips" id="types"></div></div>
+<div><h2>피부 고민</h2><div class="chips" id="worries"></div></div>
 </section>
-<section class="w"><h2>주의 성분</h2><p class="s">피부 반응 제품의 공통 성분 · 의학적 진단 아님 · 증상 지속 시 피부과 상담 권장</p><div id="suspects"></div></section>
 </div>
 
 <div id="t-set" hidden>
@@ -146,7 +150,7 @@ const again=()=>UI.v.mode==='system'&&UI.apply(UI.v);matchMedia('(prefers-color-
 </div>
 </main>
 
-<nav aria-label="화면"><button data-act="tab" data-v="shelf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h4v4H8zM6 7h8v11H6zM17 11h3v7h-3zM3 21h18"/></svg>컬렉션</button><button data-act="tab" data-v="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5M8 11l2 2 4-4"/></svg>분석</button><button data-act="tab" data-v="skin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11zM9.5 15a2.5 2.5 0 0 0 2.5 2.5"/></svg>프로필</button></nav>
+<nav aria-label="화면"><button data-act="tab" data-v="shelf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h4v4H8zM6 7h8v11H6zM17 11h3v7h-3zM3 21h18"/></svg>컬렉션</button><button data-act="tab" data-v="ingr"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5M8 11l2 2 4-4"/></svg>분석</button><button data-act="tab" data-v="skin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11zM9.5 15a2.5 2.5 0 0 0 2.5 2.5"/></svg>프로필</button></nav>
 
 <dialog id="dlg" aria-labelledby="d-title"><form id="f">
 <div class="top"><h2 id="d-title" tabindex="-1" autofocus style="outline:0">제품 추가</h2><button type="button" data-act="close">닫기</button></div>
@@ -202,7 +206,7 @@ nav button{background:none;border:0;min-height:60px;padding:6px;font-size:calc(1
 #n-thumbs{display:flex;gap:8px;flex-wrap:wrap}#n-thumbs img{width:72px;height:72px;object-fit:cover;border:1px solid var(--line);border-radius:12px;margin-top:10px}
 #n-thumbs.big img{width:auto;max-width:100%;height:190px;object-fit:contain;background:var(--card)}
 a.btn{display:inline-flex;align-items:center;min-height:44px;border:1px solid var(--line);border-radius:99px;padding:5px 14px;font-weight:600;color:inherit;text-decoration:none;background:var(--card)}
-#n-out{margin-top:18px}.ings{list-style:none;counter-reset:n;margin:8px 0 0;padding:10px;display:flex;flex-wrap:wrap;gap:6px;max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}.ings li{counter-increment:n;font-size:calc(14px*var(--z));line-height:1.3;padding:4px 9px;border-radius:8px;background:var(--panel)}.ings li::before{content:counter(n) " ";color:var(--soft);font-size:calc(13px*var(--z))}.ings li.no{background:var(--hot);color:var(--on);font-weight:700}.ings li.no::before{color:inherit}
+#n-out{margin-top:18px}.ings{list-style:none;counter-reset:n;margin:8px 0 0;padding:10px;display:flex;flex-wrap:wrap;gap:6px;max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}.ings li{counter-increment:n;font-size:calc(14px*var(--z));line-height:1.3;padding:4px 9px;border-radius:8px;background:var(--panel)}.ings li::before{content:counter(n) " ";color:var(--soft);font-size:calc(13px*var(--z))}.ings li.ok{background:var(--blue);font-weight:700}.ings li.no{background:var(--hot);color:var(--on);font-weight:700}.ings li.no::before{color:inherit}
 #findbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}#findbar .go{flex:1 1 100%;min-height:56px;font-size:calc(18px*var(--z));border-radius:16px;box-shadow:0 4px 14px color-mix(in srgb,var(--rose) 35%,transparent)}#findbar .go:disabled{box-shadow:none}
 .run{margin-top:14px;background:var(--blush);border:1px solid var(--edge);border-radius:16px;padding:16px}.run.end{background:var(--panel)}.run .hd{display:flex;align-items:center;gap:12px}.run .hd b{flex:1;font-size:calc(17px*var(--z))}.run .hd span{font-weight:600}.run p{margin:8px 0 0}
 .spin{width:22px;height:22px;flex:none;border:3px solid color-mix(in srgb,var(--rose) 28%,transparent);border-top-color:var(--rose);border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
@@ -224,8 +228,10 @@ dialog::backdrop{background:#3b2f3a80}.g{display:grid;grid-template-columns:repe
 <script>
 {
 /* 판정 규칙은 logic.js, 성분 사전은 dict.js */
-const {REACT,ROLES,TYPES,WORRIES,norm,parse,customMap,roleHits,isBad,isGood,dislike,foreign,PROS,CONS,score,suspects,hit,judge,taste,axesOf,powers,strong,needs,plan,rate,REP,ACTIVES,avoided}=Cosmetic;
+const {REACT,ROLES,TYPES,WORRIES,norm,parse,customMap,roleHits,isBad,isGood,dislike,foreign,PROS,CONS,score,suspects,hit,judge,taste,axesOf,powers,strong,needs,insight,suited,plan,rate,REP,avoided}=Cosmetic;
 const CATS=[['toner','토너'],['mist','미스트'],['serum','세럼·앰플'],['cream','크림·로션'],['sun','선케어'],['clean','클렌징'],['mask','마스크팩'],['makeup','메이크업'],['body','헤어·바디'],['oint','연고·의약품']];
+/* 맞춤 추천에서 다루지 않는 종류 */
+const NOREC=['makeup','oint'];
 /* 아티팩트는 외부 이미지를 못 띄워서 올리브영으로 연결한다 */
 const oyNo=s=>(/(?:goodsNo|sndVal)=(A\d{12})(?!\d)/.exec(s||'')||/^(A\d{12})$/.exec(s||'')||[])[1]||'';
 /* 검색어: 브랜드 + 제품명. 괄호와 용량은 빼고, 이름이 브랜드로 시작하면 겹쳐 쓰지 않는다 */
@@ -268,9 +274,9 @@ function sureNo(name,sources){const f=s=>String(s||'').toLowerCase().replace(/[^
   const l=(sources||[]).map(s=>({no:/(^|\.)oliveyoung\.co\.kr$/.test((()=>{try{return new URL(s.url).hostname}catch{return''}})())?oyNo(s.url):'',t:f(s.title)})).filter(x=>x.no&&w.length&&w.every(k=>x.t.includes(k)));
   return(l.find(x=>ml&&x.t.includes(f(ml)))||l[0])?.no||''}
 /* 전성분은 번호가 붙은 목록으로 보여준다. 피하는 성분은 눈에 띄게 */
-function ingList(t){const l=parse(t),bad=new Set((prof.avoid||[]).flatMap(a=>hit(a.name,l)));return l.length?`<ol class="ings">${l.map(x=>`<li${bad.has(x)?' class="no"':''}>${esc(x)}</li>`).join('')}</ol>`:''}
+function ingList(t){const l=parse(t),bad=new Set((prof.avoid||[]).flatMap(a=>hit(a.name,l))),ok=new Set((prof.suit||[]).flatMap(a=>hit(a.name,l)));return l.length?`<ol class="ings">${l.map(x=>`<li${bad.has(x)?' class="no"':ok.has(x)?' class="ok"':''}>${esc(x)}</li>`).join('')}</ol>`:''}
 /* 아래 메뉴 3개와 그 안의 세부 화면 */
-const GROUPS=[[['shelf','내 화장대'],['past','전체 목록']],[['find','추천'],['recs','추천 목록'],['cart','장바구니']],[['skin','프로필'],['set','설정']]];
+const GROUPS=[[['shelf','내 화장대'],['past','전체 목록']],[['ingr','성분 추천'],['find','상품 추천'],['recs','추천 목록'],['cart','장바구니']],[['skin','프로필'],['set','설정']]];
 const day=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]):null};
 const addMonths=(d,n)=>{const r=new Date(d.getFullYear(),d.getMonth()+n,1),e=new Date(r.getFullYear(),r.getMonth()+1,0).getDate();r.setDate(Math.min(d.getDate(),e));return r};
 const fmt=d=>d.getFullYear()+'.'+(d.getMonth()+1)+'.'+d.getDate();
@@ -285,7 +291,7 @@ function expiry(i){
 /* ---------- 상태와 화면 ---------- */
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let AXES=axesOf({}),db=null,dl=null,items=[],prods=[],prof={},dict=[],ai=null,ready={items:false,products:false,profile:false,dict:false,wants:false,ui:false},wants=[],web=false,pic=null,add={step:'ask',past:false,files:[],got:null,cands:[],msg:'',ctl:null},reading=false,rv={on:false,stop:false,now:'',msg:''},finding=false,stop=false,run=null,flog=[],pg='',err='',busy=false,armed=false;
-let st={tab:'shelf',cat:'all',need:'',edit:null,open:false,info:null,tags:[],like:null,pros:[],cons:[],extra:{},checked:false,mode:'auto',deco:false,rk:'',gx:[],gi:[],rc:[],fold:[],fx:{p:[],q:[]},so:{p:'ended',q:'new'},ps:{p:'',q:''},one:'',old:false,fit:null,sv:null,nat:'',buy:null};
+let st={tab:'shelf',cat:'all',need:'',edit:null,open:false,info:null,tags:[],like:null,pros:[],cons:[],extra:{},checked:false,mode:'auto',deco:false,rk:'',gx:[],gi:[],rc:[],iv:'guess',fold:[],fx:{p:[],q:[]},so:{p:'ended',q:'new'},ps:{p:'',q:''},one:'',old:false,fit:null,sv:null,nat:'',buy:null};
 const FIELDS=['name','brand','cat','nat','status','opened','pao','exp','again','memo','ing'],NUM=['pao'];
 const past=i=>i.status==='done'||i.status==='stop';
 const catName=c=>(CATS.find(x=>x[0]===c)||[,'기타'])[1];
@@ -315,7 +321,7 @@ const leftText=(i,e)=>i.status==='done'?'사용 완료':i.status==='stop'?'사�
 
 function render(){
   AXES=axesOf(prof);for(const k of['p','q']){st.fx[k]=st.fx[k].filter(a=>AXES.includes(a));if(!SORTS[k].some(o=>o[0]===st.so[k]))st.so[k]=SORTS[k][0][0]}
-  for(const t of['shelf','past','find','recs','cart','skin','set'])$('t-'+t).hidden=st.tab!==t;
+  for(const t of['shelf','past','find','ingr','recs','cart','skin','set'])$('t-'+t).hidden=st.tab!==t;
   const grp=GROUPS.find(g=>g.some(x=>x[0]===st.tab));$('seg').hidden=grp.length<2;put($('seg'),`<div class="w">${grp.map(x=>chip('tab',x[0],x[1],st.tab===x[0])).join('')}</div>`);
   document.querySelectorAll('nav button').forEach(b=>grp.some(x=>x[0]===b.dataset.v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   const act=items.filter(i=>!past(i)).map(i=>({i,e:expiry(i)})),order=(a,b)=>(a.e.left??1e9)-(b.e.left??1e9);
@@ -341,23 +347,39 @@ function render(){
   $('soonbox').hidden=!soon.length;
   put($('soon'),soon.map(({i,e})=>`<div class="row"><div><h3>${esc(i.name)}</h3><span class="s">${esc(i.brand||catName(i.cat))} · ${fmt(e.end)}까지</span></div><span class="left hot">${leftText(i,e)}</span><button data-act="done" data-v="${esc(i.id)}" data-k="d-${esc(i.id)}">사용 완료</button></div>`).join(''));
 
-  const pl=st.rk&&plan(st.rk,ctx(),{axes:st.gx,ings:st.gi}),need=st.rk==='like'?items.filter(i=>isGood(i)&&!parse(i.ing).length):[],can=pl&&(!pl.need||pl.need==='liked'&&need.length>0)&&(st.rk!=='goal'||surveyed());drawKind(pl,need);
+  const pl=st.rk&&plan(st.rk,ctx(),{axes:st.gx,ings:st.gi}),need=st.rk==='like'?items.filter(i=>i.cat!=='makeup'&&isGood(i)&&!parse(i.ing).length):[],can=pl&&(!pl.need||pl.need==='liked'&&need.length>0)&&(st.rk!=='goal'||surveyed());drawKind(pl,need);
   $('m-auto').hidden=st.mode!=='auto';$('m-one').hidden=st.mode==='auto';
   put($('modes'),chip('mode','auto','맞춤 추천',st.mode==='auto')+chip('mode','one','단일제품검색',st.mode!=='auto'));
-  put($('rcats'),`<button type="button" data-act="rc" data-v="" data-k="rc-" aria-pressed="${!(st.rc||[]).length}" ${finding?'disabled':''}>전체</button>`+CATS.filter(c=>c[0]!=='oint').map(c=>`<button type="button" data-act="rc" data-v="${c[0]}" data-k="rc-${c[0]}" aria-pressed="${(st.rc||[]).includes(c[0])}" ${finding?'disabled':''}>${c[1]}</button>`).join(''));
+  st.rc=(st.rc||[]).filter(c=>!NOREC.includes(c));put($('rcats'),`<button type="button" data-act="rc" data-v="" data-k="rc-" aria-pressed="${!(st.rc||[]).length}" ${finding?'disabled':''}>전체</button>`+CATS.filter(c=>!NOREC.includes(c[0])).map(c=>`<button type="button" data-act="rc" data-v="${c[0]}" data-k="rc-${c[0]}" aria-pressed="${(st.rc||[]).includes(c[0])}" ${finding?'disabled':''}>${c[1]}</button>`).join(''));
   drawCnt();drawRun();$('rtype').hidden=!can;$('f-cost').hidden=st.mode==='auto'&&!can&&!finding;
-  put($('findbar'),!(ai&&web)?'<span class="s">검색 기능 이용 불가</span>':finding?`<button data-act="halt" data-k="halt">${stop?'중지 처리 중':'중지'}</button>`:st.mode==='auto'?can||pl?.need==='goal'&&surveyed()?`<button class="go" data-act="auto" data-k="auto" ${can?'':'disabled'}>추천 실행</button>`:'':`<button class="go" data-act="one" data-k="one">검색</button>`);
+  put($('findbar'),!(ai&&web)?'<span class="s">검색 기능 이용 불가</span>':finding?`<button data-act="halt" data-k="halt">${stop?'중지 처리 중':'중지'}</button>`:st.mode==='auto'?can||pl?.need==='pick'&&(st.rk!=='goal'||surveyed())?`<button class="go" data-act="auto" data-k="auto" ${can?'':'disabled'}>추천 실행</button>`:'':`<button class="go" data-act="one" data-k="one">검색</button>`);
   put($('findlog'),!flog.length||st.mode!=='auto'?'':`<details${finding?' open':''}><summary>진행 내역</summary>`+flog.map(f=>`<div class="row"><div><h3>${esc(f.n)}</h3></div><span class="s">${esc(f.t)}</span></div>`).join('')+'</details>');
   drawFound();
   drawUi();$('f-abroad').hidden=!(ai&&web)||$('f-cat').value==='oint';$('f-nbtn').disabled=!!finding1;
   put($('types'),TYPES.map(t=>chip('type',t,t,(prof.types||[]).includes(t))).join(''));
   put($('worries'),WORRIES.map(t=>chip('worry',t,t,(prof.worries||[]).includes(t))).join(''));
-  put($('avoid'),(prof.avoid||[]).map(a=>`<button data-act="unavoid" data-v="${esc(a.name)}" aria-label="${esc(a.name)} 삭제">${esc(a.name)}${a.by==='app'?' (추정)':''} ×</button>`).join('')||'<span class="s">등록된 성분 없음</span>');
-  const s=suspects(items),l=s.list.filter(x=>!avoid.some(a=>hit(a,[x.n]).length));
-  put($('suspects'),l.length?(s.B+s.G<10?`<p><b>평가 제품 ${s.B+s.G}개 기준 · 참고용</b></p>`:'')+l.map(x=>`<div class="row"><div><h3>${esc(x.n)}</h3><span class="s">반응 제품 ${x.b}/${s.B} · 만족 제품 ${x.g}/${s.G}</span></div><button data-act="avoidit" data-v="${esc(x.n)}">제외 성분 등록</button></div>`).join(''):`<p>${s.B<2||s.G<2?`분석 조건: 전성분 등록 제품 중 피부 반응 2개(현재 ${s.B}), 만족 +2 이상 2개(현재 ${s.G})`:'해당 성분 없음'}</p>`);
+  drawInsight();const s=suspects(items),l=s.list.filter(x=>!ownOf(x.n));
+  put($('suspects'),l.length?(s.B+s.G<10?`<p><b>평가 제품 ${s.B+s.G}개 기준 · 참고용</b></p>`:'')+l.map(x=>`<div class="row"><div><h3>${esc(x.n)}</h3><span class="s">반응 제품 ${x.b}/${s.B} · 만족 제품 ${x.g}/${s.G}</span></div><button data-act="own" data-v="bad:${esc(x.n)}">부적합 확정</button></div>`).join(''):`<p>${s.B<2||s.G<2?`분석 조건: 전성분 등록 제품 중 피부 반응 2개(현재 ${s.B}), 만족 +2 이상 2개(현재 ${s.G})`:'해당 성분 없음'}</p>`);
   put($('f-pros'),PROS.map(t=>chip('pro',t,t,(st.pros||[]).includes(t))).join(''));put($('f-cons'),CONS.map(t=>chip('con',t,t,(st.cons||[]).includes(t))).join(''));drawLike();
   put($('f-tags'),REACT.map(t=>chip('tag',t,t,st.tags.includes(t))).join(''));
 }
+/* 맞춤 성분 분석: 나의 리뷰 10개부터. 준비되면 피부 반응 근거까지 함께 보여주므로 아래의 주의 성분은 숨긴다 */
+const ownOf=n=>{const f=k=>(prof[k]||[]).some(a=>norm(a.name)===norm(n)),g=k=>(prof[k]||[]).some(a=>hit(a.name,[n]).length);return f('avoid')?'bad':f('suit')?'good':g('avoid')?'bad':g('suit')?'good':''};
+const OWN={good:'적합',bad:'부적합'};
+function drawInsight(){const v=insight(items,dict),own=st.iv==='own',on=ready.items&&ready.profile;$('sus').hidden=v.ready;$('ownform').hidden=!own||!on;
+  put($('iv'),chip('iv','guess','예상 성분',!own)+chip('iv','own','확정 성분',own));if(!on){put($('insight'),'<p class="s" style="margin-top:12px">불러오는 중</p>');return}
+  const h=(t,m)=>`<h3 style="margin:22px 0 8px">${t}</h3>${m}`,none=t=>`<p class="s">${t}</p>`,go=(prof.suit||[]).length?'<div class="chips" style="margin-top:16px"><button class="go" data-act="byingr">성분 지정 추천</button></div>':'';
+  if(own){const guess=n=>v.good.some(x=>hit(n,[x.n]).length)?'good':v.bad.some(x=>hit(n,[x.n]).length)?'bad':'',L=[['good',prof.suit||[]],['bad',prof.avoid||[]]],all=L.flatMap(([k,l])=>l.map(a=>[k,guess(a.name)])).filter(x=>x[1]),eq=all.filter(x=>x[0]===x[1]).length,cnt={};
+   items.forEach(i=>new Set(Object.values(roleHits(parse(i.ing),customMap(dict))).flat().map(x=>x.n)).forEach(n=>{if(n!=='글리세린'&&!ownOf(n))cnt[n]=(cnt[n]||0)+1}));const pool=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,10);
+   put($('ownpool'),pool.length?`<p class="s" style="margin:14px 0 6px">등록 제품 주요 성분</p><div class="chips">${pool.map(x=>chip('ownpick',x[0],x[0],false)).join('')}</div>`:'');
+   put($('insight'),(all.length?`<p style="margin:18px 0 0"><b>예상과 일치 ${eq}개 · 불일치 ${all.length-eq}개</b></p>`:'')+L.map(([k,l])=>h(`${OWN[k]} 확정 성분`,l.map(a=>{const g=guess(a.name);return`<div class="row"><div><h3>${esc(a.name)}</h3><span class="${g&&g!==k?'rx':'s'}">${g?`${OWN[g]} 예상 · ${g===k?'일치':'불일치'}`:v.ready?'예상 결과 없음':'예상 분석 전'}</span></div><button data-act="own" data-v="${k}:${esc(a.name)}" aria-label="${esc(a.name)} 확정 해제">확정 해제</button></div>`}).join('')||none('등록된 성분 없음'))).join('')+none('확정 성분 우선 적용')+go);return}
+  const names=l=>esc(l.slice(0,3).join(', '))+(l.length>3?` 외 ${l.length-3}개`:''),blank=v.blank.length?`<p class="s" style="margin:8px 0 0">전성분 미등록 ${v.blank.length}개: ${names(v.blank)}</p>`:'';
+  if(!v.ready){put($('insight'),`<p class="s" style="margin-top:12px">나의 리뷰 기반 성분 추정</p><div class="note"><div class="top"><b>분석 대상 리뷰</b><span>${v.n} / ${v.need}개</span></div><div class="meter" style="margin-top:10px" role="img" aria-label="${v.need}개 중 ${v.n}개"><div style="width:${v.n/v.need*100}%;background:var(--rose)"></div></div><p style="margin:10px 0 0"><b>추가 필요 ${v.need-v.n}개</b></p><p class="s" style="margin:4px 0 0">분석 조건: 만족도·전성분 등록 제품 ${v.need}개</p>${blank}<div class="chips" style="margin-top:12px"><button data-act="tab" data-v="past">나의 리뷰 입력</button></div></div>`);return}
+  const role=r=>r.map(x=>say(x+': x').slice(0,-3)).join('·'),row=(k,x,t)=>{const o=ownOf(x.n);return`<div class="row"><div><h3>${esc(x.n)}</h3><span class="s">${t.filter(Boolean).join(' · ')}</span>${o?`<br><span class="${o===k?'s':'rx'}">${OWN[o]} 확정 · ${o===k?'일치':'불일치'}</span>`:''}</div><div class="chips" style="flex:none">${['good','bad'].map(q=>chip('own',q+':'+x.n,OWN[q],o===q)).join('')}</div></div>`};
+  put($('insight'),`<p class="s" style="margin-top:12px">나의 리뷰 ${v.n}개 기준 · 만족 ${v.G}개 · 불만족 ${v.B}개<br>성분 분포 기반 추정 · 의학적 진단 아님</p>`
+   +h('적합 예상 성분',v.good.map(x=>row('good',x,[role(x.roles),`만족 제품 ${x.g}/${v.G}`,v.O&&`그 외 제품 ${x.o}/${v.O}`])).join('')||none(v.G<3?`분석 조건: 만족 +2 이상 제품 3개(현재 ${v.G})`:'공통 성분 없음'))
+   +h('부적합 예상 성분',v.bad.map(x=>row('bad',x,[`불만족 제품 ${x.b}/${v.B}`,`만족 제품 ${x.g}/${v.G}`,x.react&&`피부 반응 ${x.react}개`])).join('')||none(v.B<2||v.G<2?`분석 조건: 불만족 −2 이하 또는 피부 반응 제품 2개(현재 ${v.B}), 만족 +2 이상 제품 2개(현재 ${v.G})`:'공통 성분 없음'))
+   +(v.part?`<p class="s" style="margin:12px 0 0">일부 전성분 제품 ${v.part}개 포함</p>`:'')+blank+(v.bad.length?'<p class="s" style="margin:8px 0 0">피부 반응 증상 지속 시 피부과 상담 권장</p>':'')+go)}
 /* 실행 중 표시. 다른 화면에서도 아래에 떠 있다 */
 function drawRun(){const on=finding&&run,pct=run?.n?Math.round(run.i/run.n*100):0,label=run?.auto?'맞춤 추천':'제품 검색';
   put($('findrun'),!run||st.mode!=='auto'?'':on?`<div class="run"><div class="hd"><i class="spin"></i><b>${stop?'중지 처리 중':label+' 실행 중'}</b><span>${run.n?`${run.i} / ${run.n}`:''}</span></div><div class="pb"><i style="width:${run.n?Math.max(4,pct):4}%"></i></div><p class="s">${esc(run.t)}${run.auto?` · 추천 ${run.s}개`:''}</p></div>`:`<div class="run end"><div class="hd"><b>${esc(run.end||'완료')}</b></div>${run.auto&&!run.s&&!run.err&&!/^중지/.test(run.end||'')?'<p class="s">조건 충족 제품 없음 · 선택 항목 축소 또는 재시도 권장</p>':''}</div>`);
@@ -431,17 +453,19 @@ function drawCart(){const l=prods.filter(p=>p.cart).sort((a,b)=>String(b.cart).l
 const pickBtn=p=>`<button class="${p.picked?'':'go'}" data-act="pick" data-v="${esc(p.id)}" data-k="pk-${esc(p.id)}" aria-pressed="${!!p.picked}">${p.picked?'추천 목록 등록됨':'추천 목록 등록'}</button>`;
 const cartBtn=p=>`<button data-act="cart" data-v="${esc(p.id)}" aria-pressed="${!!p.cart}">${p.cart?'장바구니 등록됨':'장바구니 등록'}</button>`;
 /* 맞춤 추천 방식 */
-const KINDS=[['like','선호 성분 기반 추천','고만족 제품 기준 · 유사 성분 구성'],['goal','효능·성분 지정 추천','효능·주요 성분 선택 · 부적합 성분 제외'],['gap','성분 보완 추천','피부타입 설문 · 보유 제품 비교 · 부족 성분 보완']];
-const kindName=k=>KINDS.find(x=>x[0]===k)?.[1]||'';
+const KINDS=[['like','유사 제품 추천','기준: 만족 제품 · 전체 성분 구성 유사'],['ingr','성분 지정 추천','기준: 적합 확정 성분'],['goal','효능 지정 추천','기준: 직접 선택한 효능']];
+/* 지금은 고를 수 없지만 이전 추천 내역에 남아 있는 방식 */
+const OLDKIND={gap:'부족 효능 보완 추천',review:'적합 성분 추천'};
+const kindName=k=>KINDS.find(x=>x[0]===k)?.[1]||OLDKIND[k]||'';
 function drawKind(p,need){const dis=finding?'disabled':'',note=(t,s)=>`<div class="note"><b>${t}</b><p class="s" style="margin:4px 0 0">${s}</p></div>`;
+  const lines=l=>l.map(([id,t,n,v])=>`<div class="sel"><button class="fold" data-act="fold" data-v="${id}" data-k="f-${id}" aria-expanded="${!shut(id)}"><span><b>${t}</b> <span class="s" style="display:inline">(${n})</span></span></button><div class="tags" style="margin:0 0 10px"${shut(id)}>${v.map(x=>`<i>${esc(x)}</i>`).join('')}</div></div>`).join('');
   put($('rkind'),KINDS.map(k=>`<button type="button" data-act="rk" data-v="${k[0]}" data-k="rk-${k[0]}" aria-pressed="${st.rk===k[0]}" ${dis}><b>${k[1]}</b><span>${k[2]}</span></button>`).join(''));
   if(!p){put($('rsub'),'');return}if(!(ready.items&&ready.profile)){put($('rsub'),'<p class="s">불러오는 중</p>');return}
-  if(p.kind==='like'){put($('rsub'),!p.need?`<div class="note"><b>기준 제품 ${p.from.length}개</b><p class="s" style="margin:4px 0 8px">${esc(p.from.join(', '))}</p><b>선호 성분</b><p class="s" style="margin:4px 0 0">${esc(p.keys.join(', '))}</p></div>`:need.length?note(`기준 제품 ${need.length}개 · 전성분 검색 후 추천`,esc(need.map(i=>i.name).join(', '))):note('제품 평가 정보 필요','필요 조건: 만족도 +2 이상 · 전성분 등록 제품 1개 이상<br>입력 경로: 전체 목록 > 나의 리뷰'));return}
+  if(p.kind==='like'){put($('rsub'),!p.need?lines([['k:from','기준 제품',p.from.length+'개',p.from],['k:keys','대표 성분',p.keys.length+'개',p.keys]]):need.length?lines([['k:from','기준 제품',need.length+'개 · 전성분 검색 후 추천',need.map(i=>i.name)]]):note('제품 평가 정보 필요','필요 조건: 만족도 +2 이상 · 전성분 등록 제품 1개 이상<br>입력 경로: 전체 목록 > 나의 리뷰'));return}
+  const pickOne=(t,act,l,on)=>`<div class="sel"><b>${t}</b> <span class="s">복수 선택</span><div class="chips" style="margin:8px 0 0">${l.map(a=>`<button type="button" data-act="${act}" data-v="${esc(a)}" data-k="${act}-${esc(a)}" aria-pressed="${on.includes(a)}" ${dis}>${esc(a)}</button>`).join('')}</div></div>`;
+  if(p.kind==='ingr'){put($('rsub'),p.need==='suit'?`<div class="note"><b>적합 확정 성분 없음</b><p class="s" style="margin:4px 0 10px">성분 추천 탭에서 적합 확정 필요</p><button type="button" class="go" data-act="toingr">성분 추천</button></div>`:pickOne('적합 확정 성분','gi',p.all,p.ings));return}
   if(!surveyed()){put($('rsub'),askSurvey);return}
-  if(p.kind==='goal'){const c=(act,v,on,off)=>`<button type="button" data-act="${act}" data-v="${v}" data-k="${act}-${v}" aria-pressed="${on}" ${dis||(off?'disabled title="제외 성분으로 등록됨"':'')}>${v}</button>`;
-    put($('rsub'),`<div class="sel"><b>효능</b> <span class="s">복수 선택</span><div class="chips" style="margin:8px 0 18px">${Object.keys(REP).map(a=>c('gx',a,st.gx.includes(a))).join('')}</div><b>주요 성분</b> <span class="s">선택 항목 · 복수 선택</span><div class="chips" style="margin:8px 0 0">${Object.keys(ACTIVES).map(a=>c('gi',a,st.gi.includes(a)&&!avoided(prof,ACTIVES[a]),avoided(prof,ACTIVES[a]))).join('')}</div></div>`);return}
-  if(p.need==='items'){put($('rsub'),note('비교 대상 제품 필요','필요 조건: 전성분 등록 보유 제품 1개 이상 · 클렌징 제품 제외'));return}
-  put($('rsub'),`<div class="note"><b>보유 제품 성분 진단</b><dl class="gap">${p.rows.map(x=>`<dt>${x.a}</dt><dd class="${x.by.length?'':'rx'}">${x.by.length?'충족':'부족'}</dd><dd class="s">${esc(x.by.slice(0,2).join(', '))}${x.by.length>2?` 외 ${x.by.length-2}개`:''}</dd>`).join('')}</dl><p style="margin:10px 0 0"><b>${p.need==='none'?'부족 성분 없음':'보완 대상: '+p.axes.join(', ')}</b></p>${p.blank?`<p class="s" style="margin:6px 0 0">전성분 미등록 제품 ${p.blank}개 비교 제외</p>`:''}</div>`)}
+  put($('rsub'),pickOne('효능','gx',Object.keys(REP),st.gx))}
 /* 추천 결과는 받은 직후에만 보인다. 지난 추천은 눌렀을 때만 */
 function drawFound(){if(st.mode!=='auto'){const p=st.one&&prods.find(x=>same(x.name,st.one));put($('found'),p?`<div class="card"><h3>${esc(p.name)}</h3><span class="s">${esc(sub(p))}</span><div style="margin-top:12px">${fitHtml(p)}</div><div class="acts"><div>${pickBtn(p)}${cartBtn(p)}</div><div>${pageBtn('products',p)}</div></div></div>`:'');return}
   const oys=run?.auto?run.oys:[],past1=prods.filter(p=>p.rec&&oyNo(p.oy)),l=st.old?past1:oys.map(o=>past1.find(p=>oyNo(p.oy)===o)).filter(Boolean).sort((a,b)=>(run.rank[oyNo(b.oy)]||0)-(run.rank[oyNo(a.oy)]||0)),left=l.filter(p=>!p.picked).length,old=past1.length;
@@ -460,9 +484,9 @@ function readBackup(v){if(!isObj(v)||!Array.isArray(v.items)&&!Array.isArray(v.p
   const put=(l,cur,eq)=>(Array.isArray(l)?l:[]).map(cleanDoc).filter(Boolean).map(x=>({...x,had:(cur.find(c=>c.id===x.id)||cur.find(c=>eq(c,x.d)))?.id||''}));
   const p=isObj(v.profile)?v.profile:{},pick=(l,ok)=>(Array.isArray(l)?l:[]).filter(x=>ok.includes(x)),s=p.survey;
   return{items:put(v.items,items,(c,d)=>same(c.name,d.name)&&(c.opened||'')===(d.opened||'')&&past(c)===past(d)),products:put(v.products,prods,(c,d)=>same(c.name,d.name)&&same(c.brand,d.brand)),
-   prof:{types:pick(p.types,TYPES),worries:pick(p.worries,WORRIES),avoid:(Array.isArray(p.avoid)?p.avoid:[]).filter(a=>isObj(a)&&typeof a.name==='string').map(a=>({name:a.name,by:a.by==='app'?'app':'me'})),...(isObj(s)&&['dry','oil','sens'].every(k=>typeof s[k]==='string')?{survey:{dry:s.dry,oil:s.oil,sens:s.sens,at:str(s.at,10)}}:{})},
+   prof:{types:pick(p.types,TYPES),worries:pick(p.worries,WORRIES),avoid:(Array.isArray(p.avoid)?p.avoid:[]).filter(a=>isObj(a)&&typeof a.name==='string').map(a=>({name:a.name,by:a.by==='app'?'app':'me'})),suit:(Array.isArray(p.suit)?p.suit:[]).filter(a=>isObj(a)&&typeof a.name==='string').map(a=>({name:a.name,by:'me'})),...(isObj(s)&&['dry','oil','sens'].every(k=>typeof s[k]==='string')?{survey:{dry:s.dry,oil:s.oil,sens:s.sens,at:str(s.at,10)}}:{})},
    dict:(Array.isArray(v.dict)?v.dict:[]).filter(d=>isObj(d)&&typeof d.n==='string'&&Array.isArray(d.r)).map(d=>({n:d.n,r:d.r.filter(x=>ROLES.includes(x)),by:str(d.by,10)})),ui:isObj(v.ui)?UI.clean(v.ui):null}}
-const profEmpty=p=>!['types','worries','avoid'].some(k=>(p[k]||[]).length);
+const profEmpty=p=>!['types','worries','avoid','suit'].some(k=>(p[k]||[]).length);
 function drawImp(){if(!imp)return;const b=imp.b,n=k=>b[k].filter(x=>!x.had).length,h=k=>b[k].length-n(k),both=h('items')+h('products'),pn=profEmpty(b.prof)?'없음':profEmpty(prof)?'신규 등록':'기존 프로필과 중복',dup=both||pn==='기존 프로필과 중복';
   put($('m-body'),imp.on?`<div class="run"><div class="hd"><i class="spin"></i><b>가져오는 중</b><span>${imp.i} / ${imp.n}</span></div><p class="s">완료 시까지 화면 유지</p></div>`:`<dl style="margin-top:16px"><dt>내 제품</dt><dd>신규 ${n('items')}개 · 중복 ${h('items')}개</dd><dt>추천·장바구니</dt><dd>신규 ${n('products')}개 · 중복 ${h('products')}개</dd><dt>피부 프로필</dt><dd>${pn}</dd></dl><p class="s">기존 기록 삭제 없음${dup?' · 중복 기록 처리 방식 선택 필요':''}</p>${imp.msg?`<p class="rx">${esc(imp.msg)}</p>`:''}<div class="acts"><div><button class="go" data-act="mgo" data-v="add">${dup?'신규 기록만 추가':'가져오기'}</button>${dup?`<button data-act="mgo" data-v="over">${armed==='imp'?'덮어쓰기 확인':'중복 기록을 백업 내용으로 덮어쓰기'}</button>`:''}</div></div>`)}
 const setP=(id,o,ok)=>save(()=>db.doc('products/'+id).update(o),ok),now=()=>new Date().toISOString();
@@ -482,7 +506,7 @@ function showForm(){showNote();$('f').classList.toggle('review',!!st.review);$('
 const FAIL={quota_exceeded:'저장 공간 부족',invalid_argument:'저장 권한 없음',resource_exhausted:'잠시 후 재시도 필요'};
 async function save(fn,ok){if(!db){toast('연결 실패 · Claude 로그인 상태 확인 필요');return false}if(busy)return false;busy=true;$('f-save').disabled=true;
   try{await fn();if(ok)toast(ok);return true}catch(e){toast((FAIL[e&&e.code]||'저장 실패')+' · 입력 내용 유지');return false}finally{busy=false;$('f-save').disabled=false}}
-const saveProf=p=>{if(!ready.profile){toast('데이터 로딩 중 · 완료 후 재시도 필요');return}const n={types:prof.types||[],worries:prof.worries||[],avoid:prof.avoid||[],...(prof.survey?{survey:prof.survey}:{}),...p};return save(()=>db.doc('profile/me').set(JSON.parse(JSON.stringify(n))))};
+const saveProf=p=>{if(!ready.profile){toast('데이터 로딩 중 · 완료 후 재시도 필요');return}const n={types:prof.types||[],worries:prof.worries||[],avoid:prof.avoid||[],suit:prof.suit||[],...(prof.survey?{survey:prof.survey}:{}),...p};return save(()=>db.doc('profile/me').set(JSON.parse(JSON.stringify(n))))};
 const same=(a,b)=>{const k=s=>String(s||'').replace(/\s/g,'').toLowerCase();return k(a)===k(b)};
 const why=e=>e?.code==='rate_limited'?'Claude 사용량 한도 도달':e?.code==='quota_exceeded'?'저장 공간 부족':e?.code==='not_granted'?'Claude 사용 허용 필요':'검색 실패 · 재시도 필요';
 const halts=e=>['rate_limited','not_granted','quota_exceeded','revoked'].includes(e?.code);
@@ -540,11 +564,11 @@ async function lookup(n,o={}){
   for(const i of items.filter(i=>!parse(i.ing).length&&(same(i.name,n)||same((i.brand||'')+i.name,n))))await db.doc('items/'+i.id).update({ing:p.ing,ingBy:p.verified===false?byOf(p):'',source:p.source||'',checkedAt:p.checkedAt||'',summary:p.summary||null});
   return{...p,old};
 }
-const AIM={like:'사용자가 만족한 제품과 성분 구성이 비슷한 제품을 찾는 거야. 핵심 성분을 여러 개 함께 갖춘 제품을 골라.',goal:'사용자가 고른 효능에 집중한 제품을 찾는 거야. 핵심 성분이 전성분 앞쪽에 있거나 제품이 내세우는 주성분인 제품을 골라.',gap:'사용자가 지금 쓰는 제품에 부족한 성분을 채울 제품을 찾는 거야. 핵심 성분이 전성분 앞쪽에 있거나 제품이 내세우는 주성분인 제품을 골라.'};
+const AIM={like:'사용자가 만족한 기준 제품과 전체 성분 구성과 제형이 비슷한 제품을 찾는 거야. 성분 한두 개만 같은 제품은 빼.',ingr:'사용자가 고른 성분이 실제로 들어 있는 제품을 찾는 거야. 고른 성분을 여러 개 갖추거나, 그 성분이 전성분 앞쪽에 있거나, 제품이 내세우는 주성분인 제품을 먼저 골라.',goal:'사용자가 고른 효능에 집중한 제품을 찾는 거야. 핵심 성분이 전성분 앞쪽에 있거나 제품이 내세우는 주성분인 제품을 골라.'};
 const candPrompt=(t,cats,no,n,skip)=>`올리브영 온라인몰(oliveyoung.co.kr)에서 지금 파는 화장품 후보 ${n}개를 웹에서 찾아줘.
-목적: ${AIM[t.kind]}${t.axes?.length?`\n원하는 효능: ${JSON.stringify(t.axes)}`:''}${t.ings?.length?`\n꼭 들어 있어야 하는 성분(하나 이상): ${JSON.stringify(t.ings)}`:''}
+목적: ${AIM[t.kind]}${t.axes?.length?`\n원하는 효능: ${JSON.stringify(t.axes)}`:''}${t.kind==='like'?`\n기준 제품: ${JSON.stringify(t.from.slice(0,8))}`:''}${t.ings?.length?`\n꼭 들어 있어야 하는 성분(하나 이상): ${JSON.stringify(t.ings)}`:''}
 핵심 성분: ${JSON.stringify(t.keys)}${t.sub.length?`\n함께 있으면 좋은 성분: ${JSON.stringify(t.sub)}`:''}
-종류: ${cats.length?JSON.stringify(cats.map(catName))+' 안에서만':'상관없음. 토너, 세럼·앰플, 크림 등 여러 종류를 섞어서'} (의약품은 빼고 화장품만)
+종류: ${cats.length?JSON.stringify(cats.map(catName))+' 안에서만':'상관없음. 토너, 세럼·앰플, 크림 등 여러 종류를 섞어서'} (의약품과 쿠션·파운데이션·립·아이 메이크업 같은 색조 제품은 빼고 스킨케어 제품만)
 들어 있으면 안 되는 성분: ${JSON.stringify(no)}
 규칙:
 - 올리브영 상품 상세 페이지(주소에 goodsNo=A로 시작하는 번호가 있음)가 검색 결과에 나온 제품만 넣어. 다른 쇼핑몰에만 있는 제품은 넣지 마.
@@ -621,7 +645,9 @@ async function collect(list){
   finally{rv.on=false;rv.stop=false;rv.now='';if(st.tab!=='past')toast(rv.msg);render()}}
 const byOf=p=>p.match==='part'?'part':p.match==='other'?'other':'web';
 const flip=(a,v)=>(a=a||[]).includes(v)?a.filter(x=>x!==v):[...a,v];
-const addAvoid=(name,by)=>{name=name.trim();if(!name)return;if((prof.avoid||[]).some(a=>norm(a.name)===norm(name))){toast('등록된 성분');return}return saveProf({avoid:[...(prof.avoid||[]),{name,by}]})};
+/* 직접 확정. 한 성분은 적합과 부적합 중 하나만, 같은 쪽을 다시 누르면 해제 */
+function setOwn(k,name,keep){name=name.trim();if(!name){toast('성분명 입력 필요');return}const f=k==='good'?'suit':'avoid',o=k==='good'?'avoid':'suit',eq=a=>norm(a.name)===norm(name),was=(prof[f]||[]).some(eq);if(was&&keep){toast('등록된 성분');return}
+  return saveProf({[f]:was?prof[f].filter(a=>!eq(a)):[...(prof[f]||[]),{name,by:'me'}],[o]:(prof[o]||[]).filter(a=>!eq(a)&&!hit(a.name,[norm(name)]).length)})}
 const ACT={
  tab(v){st.tab=v;scrollTo(0,0)},cat(v){st.cat=v},
  new(){openAdd(false);return 1},newpast(){openAdd(true);return 1},aclose(){$('add').close();return 1},direct(){const g=add.got;openForm({nat:NATIONS[st.nat]?st.nat:'',name:$('n-name').value.trim()||g?.name||'',brand:g?.brand||'',...(g?{cat:g.cat,ing:g.ing,ingBy:g.full?'photo':g.ing?'part':'',exp:g.exp,pao:g.pao,note:['사진 인식 결과 입력됨']}:{}),...(add.past?{status:'done'}:{})});return 1},
@@ -692,7 +718,7 @@ const ACT={
  done(v){const i=items.find(x=>x.id===v);if(i){openForm({...i,status:'done'},v,true)}return 1},
  async del(){if(armed!=='item'){armed='item';$('f-del').textContent='삭제 확인';return}if(await save(()=>db.doc('items/'+st.edit).delete(),'삭제 완료'))$('dlg').close()},
  type(v){saveProf({types:flip(prof.types,v)})},worry(v){saveProf({worries:flip(prof.worries,v)})},
- unavoid(v){saveProf({avoid:(prof.avoid||[]).filter(a=>a.name!==v)})},avoidit(v){addAvoid(v,'app')},
+ iv(v){st.iv=v},own(v){const i=v.indexOf(':');setOwn(v.slice(0,i),v.slice(i+1))},ownpick(v){$('a-name').value=v;$('a-name').focus()},async ownadd(k){if(await setOwn(k,$('a-name').value,true))$('a-name').value=''},
  deco(){st.deco=!st.deco;$('info').scrollTop=0},
  paint(v){const [k,c]=v.split(':');if(st.info)save(()=>db.doc('items/'+st.info).update(k==='reset'?{color:'',cap:''}:{[k]:c}))},
  fold(v){st.fold=flip(st.fold,v)},
@@ -710,16 +736,16 @@ const ACT={
   }catch(e){if(live())ingMsg=why(e)}finally{if(live()){finding1=0;showNote();snap()}}},
  unfind(){if(!prevIng)return;$('f-ing').value=prevIng.v;Object.assign(st.extra,{ingBy:prevIng.by,ingFrom:prevIng.f||'',source:prevIng.s,checkedAt:prevIng.c});prevIng=null;ingMsg='이전 목록 복원';showNote()},
  ui(v){const i=v.indexOf(':');setUi({[v.slice(0,i)]:v.slice(i+1)});return 1},uireset(){setUi({font:'base',size:'m',color:'rose',mode:'light'});return 1},
- rk(v){st.rk=v;st.old=false},gx(v){st.gx=flip(st.gx,v)},gi(v){st.gi=flip(st.gi,v)},
+ toingr(){st.tab='ingr';st.iv=insight(items,dict).ready?'guess':'own';scrollTo(0,0)},byingr(){if(!finding){st.rk='ingr';st.old=false;st.gi=(prof.suit||[]).map(a=>a.name)}st.mode='auto';st.tab='find';scrollTo(0,0)},rk(v){st.rk=v;st.old=false;st.fold=(st.fold||[]).filter(x=>!x.startsWith('k:'))},gx(v){st.gx=flip(st.gx,v)},gi(v){st.gi=flip(st.gi,v)},
  rc(v){st.rc=v?flip(st.rc,v):[]},
  mode(v){st.mode=v},halt(){stop=true},
  async auto(){
   if(finding)return;if(!(db&&ready.products&&ready.items&&ready.wants&&ready.profile&&ready.dict)){toast('데이터 로딩 중 · 완료 후 재시도 필요');return}
   const kind=st.rk,sel={axes:[...st.gx],ings:[...st.gi]};if(!kind)return;const first=plan(kind,ctx(),sel);if(first.need&&first.need!=='liked')return;
-  finding=true;stop=false;const rc=(st.rc||[]).filter(c=>c!=='oint');run={auto:true,t:'기준 성분 확인 중',i:0,n:0,s:0,oys:[],kind,why:{},rank:{}};st.old=false;flog=[];const log=(n,t)=>{const f={n,t};flog.push(f);render();return f};let saved=0;
+  finding=true;stop=false;const rc=(st.rc||[]).filter(c=>!NOREC.includes(c));run={auto:true,t:'기준 성분 확인 중',i:0,n:0,s:0,oys:[],kind,why:{},rank:{}};st.old=false;flog=[];const log=(n,t)=>{const f={n,t};flog.push(f);render();return f};let saved=0;
   try{
    let c=ctx(),t=plan(kind,c,sel);
-   if(kind==='like'&&t.need){const extra=[];for(const i of items.filter(i=>isGood(i)&&!parse(i.ing).length).slice(0,3)){if(stop)break;
+   if(kind==='like'&&t.need){const extra=[];for(const i of items.filter(i=>i.cat!=='makeup'&&isGood(i)&&!parse(i.ing).length).slice(0,3)){if(stop)break;
      const n=[i.brand,i.name].filter(Boolean).join(' '),f=log(n,'전성분 검색 중');const p=await lookup(n,{drug:i.cat==='oint'});f.t=p?'기준 적용':'전성분 없음';if(p)extra.push({...i,ing:p.ing})}
     if(extra.length){c={...c,items:[...items.filter(i=>!extra.some(e=>e.id===i.id)),...extra]};t=plan(kind,c,sel)}}
    if(t.need){log('추천 기준','전성분 정보 필요');run.err='전성분 정보 필요';return}
@@ -727,7 +753,7 @@ const ACT={
    const max=UI.v.n,full=x=>x.name.includes(x.brand)?x.name:x.brand+' '+x.name,key=x=>oyQuery(x).replace(/\s/g,'').toLowerCase();
    /* 올리브영에서 확인되지 않은 예전 추천은 등록된 제품으로 치지 않는다 */
    const mine=()=>[...items,...prods.filter(p=>oyNo(p.oy)||p.picked||p.cart)],have=x=>mine().some(q=>same(q.name,x.name)||key(q)===key(x)),seen=new Set,oys=new Set,tried=[];
-   const no=[...new Set([...(prof.avoid||[]).map(a=>a.name),...suspects(c.items).list.map(x=>x.n),...(kind!=='like'&&(prof.types||[]).includes('민감성')?['변성알코올','에탄올','멘톨','페퍼민트오일']:[])])];
+   const no=[...new Set([...(prof.avoid||[]).map(a=>a.name),...suspects(c.items).list.map(x=>x.n).filter(n=>!suited(prof,n)),...(kind!=='like'&&(prof.types||[]).includes('민감성')?['변성알코올','에탄올','멘톨','페퍼민트오일']:[])])];
    for(let turn=0;turn<3&&saved<max&&!stop&&!run.err;turn++){
     run.t=`올리브영에서 ${rc.length?rc.map(catName).join(', ')+' ':''}후보 검색 중`;const f=log(turn?'추가 후보 검색':'올리브영 후보 검색','검색 중');
     const res=await ai(candPrompt(t,rc,no,Math.min(20,Math.max(8,Math.ceil((max-saved)*1.8))),[...mine().map(x=>x.name).slice(-60),...tried.slice(-60)]),{webSearch:true,modelTier:'default',cache:false});
@@ -737,9 +763,9 @@ const ACT={
      try{let oy=listed(x,res.sources);if(!oy)oy=listed(x,(await ai(listedPrompt(n),{webSearch:true,modelTier:'default',cache:false})).sources);
       if(!oy)g.t='올리브영 등재 미확인 · 제외';else if(oys.has(oy)||mine().some(q=>oyNo(q.oy)===oy))g.t='등록된 제품';else if(stop)g.t='미완료';
       else{oys.add(oy);g.t='전성분 확인 중';render();let ok=null;
-       const p=await lookup(n,{rec:true,tag:()=>({rk:kind,rw:ok?.why||'',oy,name:x.name,brand:x.brand}),skip:q=>!sameTitle({name:x.name},(x.brand||'')+(q.brand||'')+q.name)?'다른 제품의 전성분 · 제외':q.cat==='oint'?'의약품 · 제외':rc.length&&!rc.includes(q.cat)?`${catName(q.cat)} · 선택 유형 아님`:(ok=rate(t,q,c)).skip?ok.skip+' · 제외':''});
+       const p=await lookup(n,{rec:true,tag:()=>({rk:kind,rw:ok?.why||'',oy,name:x.name,brand:x.brand}),skip:q=>!sameTitle({name:x.name},(x.brand||'')+(q.brand||'')+q.name)?'다른 제품의 전성분 · 제외':NOREC.includes(q.cat)?`${catName(q.cat)} · 제외`:rc.length&&!rc.includes(q.cat)?`${catName(q.cat)} · 선택 유형 아님`:(ok=rate(t,q,c)).skip?ok.skip+' · 제외':''});
        if(p&&!p.skipped&&!ok)ok=rate(t,p,c);
-       if(!p)g.t='전성분 없음 · 제외';else if(p.skipped||ok.skip)g.t=p.skipped||ok.skip+' · 제외';else if(p.old&&rc.length&&!rc.includes(p.cat))g.t=`${catName(p.cat)} · 선택 유형 아님`;
+       if(!p)g.t='전성분 없음 · 제외';else if(p.skipped||ok.skip)g.t=p.skipped||ok.skip+' · 제외';else if(NOREC.includes(p.cat))g.t=`${catName(p.cat)} · 제외`;else if(p.old&&rc.length&&!rc.includes(p.cat))g.t=`${catName(p.cat)} · 선택 유형 아님`;
        else{if(p.old&&p.id)await db.doc('products/'+p.id).update({rec:true,oy,rk:kind,rw:ok.why});run.why[oy]=ok.why;run.rank[oy]=ok.score;saved++;run.s=saved;run.oys.push(oy);g.t='추천'}}}
      catch(e){g.t=why(e);if(halts(e)){run.err=why(e);break}}run.i++;render()}}
    log('완료',saved<max&&!stop&&!run.err?`${saved}개 · 조건 충족 제품 부족(설정 ${max}개)`:`${saved}개`);
@@ -751,7 +777,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 $('f').addEventListener('submit',async e=>{e.preventDefault();const o={};FIELDS.forEach(k=>o[k]=$('f-'+k).value.trim());if(!o.name)return;
   NUM.forEach(k=>o[k]=o[k]===''?null:+o[k]);o.ended=past(o)?(items.find(x=>x.id===st.edit)?.ended||isoToday()):null;o.like=st.like;o.pros=st.pros||[];o.cons=st.cons||[];o.tags=st.tags;Object.assign(o,JSON.parse(JSON.stringify(st.extra)));o.updatedAt=new Date().toISOString();
   const id=st.edit;if(await save(()=>id?db.doc('items/'+id).update(o):db.collection('items').doc().set(o),past(o)?'전체 목록 저장 완료':id?'저장 완료':'내 화장대 추가 완료')){const buy=st.buy;$('dlg').close();if(!id)for(const p of prods.filter(p=>(p.cart||p.picked)&&(p.id===buy||same(p.name,o.name))))await db.doc('products/'+p.id).update({cart:'',picked:''}).catch(()=>{})}});
-$('avoidform').addEventListener('submit',async e=>{e.preventDefault();if(await addAvoid($('a-name').value,'me'))$('a-name').value=''});
+$('avoidform').addEventListener('submit',e=>{e.preventDefault();toast('적합·부적합 선택 필요')});
 $('dlg').addEventListener('close',()=>{st.open=false;armed=false;render();snap()});
 $('add').addEventListener('close',()=>{dropPick();add.ctl?.abort();add={...add,files:[],got:null,step:'ask',msg:''};thumbs()});
 $('n-file').addEventListener('change',e=>{add.files=[...e.target.files].slice(0,Math.min(4,pic?.maxCount||1));add.got=null;thumbs()});
@@ -801,7 +827,7 @@ function start(d){
   $('f-nation').innerHTML='<option value="">선택</option>'+Object.entries(NATIONS).map(([k,n])=>`<option value="${k}">${n[0]}</option>`).join('');
   $('f-nat').innerHTML='<option value="">국내</option>'+Object.entries(NATIONS).map(([k,n])=>`<option value="${k}">${n[0]}</option>`).join('');
   $('f-cat').innerHTML=CATS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('');
-  if(d&&d.st){st={...st,...d.st};if(typeof st.ps!=='object')st.ps={p:'',q:''};if(st.tab==='check')st.tab='find';KEEP.forEach((k,i)=>{if(d.v&&d.v[i]!=null&&(i<FIELDS.length||d.v.length===KEEP.length))$(k).value=d.v[i]})}
+  if(d&&d.st){st={...st,...d.st};if(typeof st.ps!=='object')st.ps={p:'',q:''};if(st.tab==='check')st.tab='find';if(!KINDS.some(k=>k[0]===st.rk))st.rk='';KEEP.forEach((k,i)=>{if(d.v&&d.v[i]!=null&&(i<FIELDS.length||d.v.length===KEEP.length))$(k).value=d.v[i]})}
   render();if(st.open)showForm();else st.info=null;st.fit=st.sv=null;connect();
   (async()=>{try{dl=await window.claude?.use('downloads')||null}catch{}try{ai=await window.claude?.use('sample')||null;if(ai){const l=await ai.limits();web=!!l.webSearch;pic=l.images||null}render();if(ai)backToPick()}catch{}})();
 }

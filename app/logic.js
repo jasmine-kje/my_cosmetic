@@ -87,6 +87,39 @@ const hit = (avoid, list) => {
   return list.filter(x => x === a || (a === '에탄올' ? x === '변성알코올' : a.length > 1 && x.includes(a)));
 };
 
+// 나의 리뷰가 NEED개 이상 쌓이면 만족한 제품과 그 외 제품의 성분 차이로 맞을 성분과 안 맞을 성분을 추정한다.
+// 리뷰와 전성분이 모두 있는 제품만 세고, 다른 사용자의 리뷰는 보지 않는다. 안 맞을 성분의 기준은 suspects와 같다
+const NEED = 10, PLANT = /추출물|발효|오일|버터|잎수|꽃수/, FILLER = /트라이글리세라이드|글라이콜$|셀룰로오스|글루타메이트|타우레이트/;
+function insight(items, custom) {
+  const cm = customMap(custom), key = s => String(s || '').replace(/\s/g, '').toLowerCase(), seen = new Set, L = [], blank = []; let part = 0;
+  const rated = items.filter(i => likeOf(i) != null || isBad(i)).map(i => ({ i, l: foreign(i) ? [] : parse(i.ing) })).sort((a, b) => !!b.l.length - !!a.l.length);
+  for (const x of rated) { const k = key(x.i.name); if (seen.has(k)) continue; seen.add(k); if (x.l.length) { L.push(x); if (x.i.ingBy === 'part') part++; } else blank.push(x.i.name); }
+  const G = L.filter(x => isGood(x.i)), B = L.filter(x => dislike(x.i)), O = L.filter(x => !isGood(x.i));
+  const base = { need: NEED, n: L.length, total: seen.size, blank, part, G: G.length, B: B.length, O: O.length, ready: L.length >= NEED, good: [], bad: [] };
+  if (!base.ready) return base;
+  const cnt = (l, n) => l.filter(x => x.l.includes(n)).length, rate = (k, n) => (k + .5) / (n + 1);
+  const depth = (l, n) => { const h = l.filter(x => x.l.includes(n)); return h.reduce((s, x) => s + weight(x.l.indexOf(n)) * force(x.i), 0) / h.length; };
+  const plain = n => BASE.has(n) || (!rolesOf(n, cm).length && (FILLER.test(n) || D.neutral.some(w => n.includes(w))));
+  const sus = suspects(L.map(x => x.i)), bad = new Map(sus.list.map(x => [x.n, { n: x.n, b: cnt(B, x.n), g: cnt(G, x.n), react: x.b, s: 100 + x.lift }]));
+  if (B.length >= 2 && G.length >= 2) for (const n of new Set(B.flatMap(x => x.l))) {
+    if (bad.has(n) || plain(n)) continue;
+    const b = cnt(B, n), g = cnt(G, n), lift = rate(b, B.length) / rate(g, G.length);
+    if (b >= 2 && lift >= 2) bad.set(n, { n, b, g, react: 0, s: lift * (.5 + depth(B, n)) });
+  }
+  const good = [];
+  if (G.length >= 3) for (const n of new Set(G.flatMap(x => x.l))) {
+    const r = rolesOf(n, cm);
+    if (bad.has(n) || plain(n) || r.includes('향 관련') || r.includes('자극 주의') || (!r.length && !PLANT.test(n))) continue;
+    const g = cnt(G, n), o = cnt(O, n), lift = rate(g, G.length) / rate(o, O.length);
+    if (g >= 3 && lift >= 1.5) good.push({ n, g, o, roles: r, s: lift * (r.length ? 1 : .6) * (.5 + depth(G, n)) * (g / G.length) });
+  }
+  const top = l => l.sort((a, b) => b.s - a.s).slice(0, 8);
+  return { ...base, good: top(good), bad: top([...bad.values()]) };
+}
+
+// 직접 확정한 적합 성분(prof.suit). 부적합 확정은 제외 성분(prof.avoid)과 같은 목록이고, 둘 다 예상보다 우선한다
+const suited = (prof, n) => (prof?.suit || []).some(a => hit(a.name, [n]).length);
+
 // 순서까지 본 겹침 정도 0~1
 function sim(a, b) {
   const m = l => new Map(l.map((x, i) => [x, weight(i)]).filter(x => !BASE.has(x[0])));
@@ -115,8 +148,11 @@ function judge(product, ctx) {
   if (b && b.v >= .15) add(-40 * b.v * force(b.i), `불만족 제품 “${b.i.name}” 대비 성분 유사도 ${Math.round(b.v * 100)}%`);
 
   // 3. 의심 성분
-  const s = suspects(items), sus = s.list.filter(x => list.includes(x.n)).slice(0, 3);
+  const s = suspects(items), sus = s.list.filter(x => list.includes(x.n) && !suited(prof, x.n)).slice(0, 3);
   sus.forEach(x => { const i = list.indexOf(x.n); add(-(8 + 14 * weight(i)), `주의 성분: ${x.n}`); });
+
+  const fit = list.filter(n => suited(prof, n));
+  if (fit.length) add(Math.min(20, 10 * fit.length), `적합 확정 성분: ${fit.slice(0, 3).join(', ')}`);
 
   // 4. 피부 타입과 고민
   const hits = roleHits(list, cm), want = {};
@@ -131,7 +167,7 @@ function judge(product, ctx) {
   // 결론. 피하는 성분은 다른 점수가 아무리 좋아도 못 뒤집는다
   let score = clamp(50 + rows.reduce((q, x) => q + x.p, 0), 0, 100); const limits = [];
   const no = (prof.avoid || []).map(a => [a.name, hit(a.name, list)]).filter(x => x[1].length);
-  no.forEach(([a, h]) => limits.push(`제외 성분: ${h.join(', ')} · 최대 20점`));
+  no.forEach(([a, h]) => limits.push(`부적합 확정 성분: ${h.join(', ')} · 최대 20점`));
   if (no.length) score = Math.min(score, 20);
   else if (sus.length && score > 60) { score = 60; limits.push('주의 성분 포함 · 최대 60점'); }
   const seen = own.filter(i => (isGood(i) || dislike(i)) && parse(i.ing).length).length;
@@ -182,57 +218,51 @@ function powers(ing, custom) {
 }
 const strong = (o, a) => !!o && o[a] >= (LESS[a] ? .85 : .5);
 
-// ---- 맞춤 추천 세 갈래: like 선호 성분, goal 효능·성분 지정, gap 성분 보완
+// ---- 맞춤 추천 세 갈래: like 유사 제품, ingr 성분 지정(적합 확정 성분만), goal 효능 지정
 // 후보를 찾을 때 검색에 쓰는 효능별 대표 성분
 const REP = { 보습: ['소듐하이알루로네이트', '판테놀', '스쿠알란'], 진정: ['병풀추출물', '마데카소사이드', '알란토인'], '잡티/미백': ['나이아신아마이드', '트라넥사믹애씨드', '알부틴', '아스코빅애씨드'], '트러블·각질': ['살리실릭애씨드', '티트리잎오일', '아젤라익애씨드'], 주름개선: ['레티놀', '펩타이드', '아데노신'], 피부장벽: ['세라마이드엔피', '콜레스테롤', '피토스핑고신'], 모공: ['살리실릭애씨드', '나이아신아마이드', '징크피씨에이'] };
-const ACTIVES = { 나이아신아마이드: ['나이아신아마이드'], '비타민 C': ['아스코빅', '아스코빌'], 트라넥사믹애씨드: ['트라넥사믹'], 알부틴: ['알부틴'], 레티노이드: ['레티놀', '레티날', '레티닐', '레틴'], 펩타이드: ['펩타이드'], 아데노신: ['아데노신'], 히알루론산: ['하이알루로', '히알루론'], 세라마이드: ['세라마이드'], 판테놀: ['판테놀'], 병풀: ['병풀', '마데카', '아시아티'], 'AHA·BHA': ['살리실릭', '글라이콜릭', '락틱', '만델릭'], 아젤라익애씨드: ['아젤라익'], 티트리: ['티트리'] };
 const uniq = l => [...new Set(l)];
 const avoided = (prof, words) => (prof?.avoid || []).some(a => { const n = norm(a.name); return n && words.some(w => n.includes(w) || (n.length > 1 && w.includes(n))); });
 const names4 = (hits, a) => uniq((POOL[a] || []).flatMap(r => hits[r] || []).sort((x, y) => x.i - y.i).map(x => x.n)).slice(0, 3);
 
 // 무엇을 기준으로 찾을지 정한다. 정보가 모자라면 need에 무엇이 필요한지 담는다
+// 추천은 스킨케어만 다룬다. 메이크업은 기준 제품으로도 쓰지 않는다
 function plan(kind, ctx, o = {}) {
-  const items = ctx.items || [], prof = ctx.prof || {}, t = taste(items, ctx.custom), ok = l => uniq(l).filter(x => !avoided(prof, [x]));
+  const items = (ctx.items || []).filter(i => i.cat !== 'makeup'), prof = ctx.prof || {}, t = taste(items, ctx.custom), ok = l => uniq(l).filter(x => !avoided(prof, [x]));
   if (kind === 'like') return t.liked && t.keys.length ? { kind, keys: ok(t.keys), sub: [], from: t.from } : { kind, need: 'liked' };
-  if (kind === 'goal') {
-    const axes = (o.axes || []).filter(a => REP[a]), ings = (o.ings || []).filter(x => ACTIVES[x] && !avoided(prof, ACTIVES[x]));
-    if (!axes.length && !ings.length) return { kind, need: 'goal' };
-    const keys = ok([...ings, ...axes.flatMap(a => REP[a])]);
-    return { kind, axes, ings, keys, sub: ok(t.keys).filter(x => !keys.includes(x)).slice(0, 6) };
+  if (kind === 'ingr') {
+    // 고를 수 있는 것은 직접 확정한 적합 성분뿐이다. 예상 성분은 확정해야 쓴다
+    const all = (prof.suit || []).map(a => a.name), ings = (o.ings || []).filter(x => all.includes(x));
+    return { kind, all, axes: [], ings, keys: ings, sub: [], ...(!all.length ? { need: 'suit' } : !ings.length ? { need: 'pick' } : {}) };
   }
-  if (!(prof.types || []).length) return { kind, need: 'survey' };
-  // 씻어내는 제품은 성분이 남지 않아 비교에서 뺀다
-  const own = items.filter(i => i.status !== 'done' && i.status !== 'stop' && i.cat !== 'clean').map(i => ({ i, v: powers(i.ing, ctx.custom) })), has = own.filter(x => x.v);
-  if (!has.length) return { kind, need: 'items' };
-  const c = care(prof), n = needs(prof);
-  const rows = axesOf(prof).filter(a => REP[a] && c[a] >= 1).map(a => ({ a, need: n[a], have: Math.max(...has.map(x => x.v[a])), by: has.filter(x => strong(x.v, a)).map(x => x.i.name) }));
-  const axes = rows.filter(x => !x.by.length).sort((x, y) => (y.need - y.have) - (x.need - x.have)).slice(0, 3).map(x => x.a), base = { kind, rows, blank: own.length - has.length, axes, ings: [] };
-  if (!axes.length) return { ...base, need: 'none' };
+  const axes = (o.axes || []).filter(a => REP[a]);
+  if (!axes.length) return { kind, need: 'pick' };
   const keys = ok(axes.flatMap(a => REP[a]));
-  return { ...base, keys, sub: ok(t.keys).filter(x => !keys.includes(x)).slice(0, 6) };
+  return { kind, axes, ings: [], keys, sub: ok(t.keys).filter(x => !keys.includes(x)).slice(0, 6) };
 }
 
 // 찾은 제품의 실제 전성분으로 다시 확인한다. skip이면 추천하지 않는 이유, 아니면 순위 점수와 추천 이유
 function rate(p, product, ctx) {
   const j = judge(product, ctx); if (!j) return { skip: '전성분 없음' };
   const items = ctx.items || [], prof = ctx.prof || {}, list = parse(product.ing);
-  if (j.k === 'no') return { skip: j.limits.length ? '제외 성분 포함' : '적합도 낮음' };
-  const sus = suspects(items).list.find(x => list.includes(x.n)); if (sus) return { skip: `주의 성분 포함: ${sus.n}` };
+  if (j.k === 'no') return { skip: j.limits.length ? '부적합 확정 성분 포함' : '적합도 낮음' };
+  const sus = suspects(items).list.find(x => list.includes(x.n) && !suited(prof, x.n)); if (sus) return { skip: `주의 성분 포함: ${sus.n}` };
   const base = (j.score ?? 50) * .3;
   if (p.kind === 'like') {
-    const near = items.filter(i => isGood(i) && !foreign(i) && parse(i.ing).length).map(i => ({ n: i.name, v: sim(list, parse(i.ing)) })).sort((a, b) => b.v - a.v)[0], both = p.keys.filter(k => list.includes(k));
-    if ((near?.v || 0) < .12 && both.length < 2) return { skip: '성분 유사도 낮음' };
-    return { score: (near?.v || 0) * 100 + both.length * 4 + base, why: [near && near.v >= .05 && `“${near.n}” 대비 성분 유사도 ${Math.round(near.v * 100)}%`, both.length && `공통 성분: ${both.slice(0, 4).join(', ')}`].filter(Boolean).join(' · ') };
+    // 성분 몇 개가 아니라 전체 구성이 닮아야 한다. 개별 성분 포함 여부는 ingr이 본다
+    const near = items.filter(i => isGood(i) && !foreign(i) && parse(i.ing).length).map(i => ({ n: i.name, v: sim(list, parse(i.ing)) })).sort((a, b) => b.v - a.v)[0];
+    if ((near?.v || 0) < .15) return { skip: '성분 구성 유사도 낮음' };
+    return { score: near.v * 100 + base, why: `“${near.n}” 대비 성분 유사도 ${Math.round(near.v * 100)}%` };
   }
-  const v = powers(product.ing, ctx.custom), axes = p.axes.filter(a => strong(v, a)), ings = p.ings.map(x => [x, list.filter(q => ACTIVES[x].some(w => q.includes(w)))]).filter(x => x[1].length);
-  if (p.axes.length && !axes.length) return { skip: p.kind === 'gap' ? '보완 성분 부족' : '선택 효능 성분 부족' };
+  const v = powers(product.ing, ctx.custom), axes = p.axes.filter(a => strong(v, a)), ings = p.ings.map(x => [x, hit(x, list)]).filter(x => x[1].length);
+  if (p.axes.length && !axes.length) return { skip: '선택 효능 성분 부족' };
   if (p.ings.length && !ings.length) return { skip: '선택 성분 없음' };
   if ((prof.types || []).includes('민감성')) { const h = (j.hits['자극 주의'] || [])[0]; if (h) return { skip: `자극 우려 성분 포함: ${h.n}` }; }
   if (j.k === 'care') return { skip: '적합도 낮음' };
   if ((j.evidence.skin || j.evidence.records) && !j.rows.some(x => x.p > 0)) return { skip: '피부에 맞는 성분 부족' };
   const want = p.axes.length + p.ings.length;
-  return { score: (axes.length + ings.length) / want * 60 + axes.reduce((q, a) => q + v[a] * 8, 0) + base, why: [...axes.map(a => `${a}: ${names4(j.hits, a).join(', ')}`), ...ings.filter(x => !axes.some(a => names4(j.hits, a).includes(x[1][0]))).map(x => `${x[0]} 함유`)].join(' · ') };
+  return { score: (axes.length + ings.length) / want * 60 + ings.reduce((q, x) => q + 8 * weight(list.indexOf(x[1][0])), 0) + axes.reduce((q, a) => q + v[a] * 8, 0) + base, why: [...axes.map(a => `${a}: ${names4(j.hits, a).join(', ')}`), ...(ings.length ? [`지정 성분: ${uniq(ings.flatMap(x => x[1].slice(0, 2))).join(', ')}`] : [])].join(' · ') };
 }
 
-globalThis.Cosmetic = { plan, rate, REP, ACTIVES, avoided,  axesOf, powers, strong, needs, PROS, CONS, score: likeOf, taste, REACT, ROLES, TYPES: Object.keys(SKIN), WORRIES: Object.keys(WORRY), norm, parse, weight, customMap, rolesOf, known, roleHits, isBad, isGood, dislike, foreign, suspects, hit, sim, judge };
+globalThis.Cosmetic = { insight, suited, plan, rate, REP, avoided,  axesOf, powers, strong, needs, PROS, CONS, score: likeOf, taste, REACT, ROLES, TYPES: Object.keys(SKIN), WORRIES: Object.keys(WORRY), norm, parse, weight, customMap, rolesOf, known, roleHits, isBad, isGood, dislike, foreign, suspects, hit, sim, judge };
 })();

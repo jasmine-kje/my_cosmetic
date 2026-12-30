@@ -106,22 +106,12 @@ test('선호 성분 추천은 만족한 제품이 있어야 하고, 비슷한 �
 });
 test('효능 지정 추천은 고른 효능이 있고 맞지 않는 성분이 없어야 한다', () => {
   const ctx = { items: [], prof: SENS }, p = P('goal', ctx, { axes: ['잡티/미백'] });
-  assert.equal(P('goal', ctx).need, 'goal');
+  assert.equal(P('goal', ctx).need, 'pick');
   assert.match(C.rate(p, { ing: '정제수,나이아신아마이드,병풀추출물' }, ctx).why, /나이아신아마이드/);
   assert.ok(C.rate(p, { ing: '정제수,병풀추출물' }, ctx).skip);
   assert.ok(C.rate(p, { ing: '정제수,나이아신아마이드,멘톨' }, ctx).skip);
   assert.ok(C.rate(p, { ing: '정제수,나이아신아마이드,향료' }, { items: [], prof: { ...SENS, avoid: [{ name: '향료' }] } }).skip);
 });
-test('성분 보완 추천은 보유 제품에 없는 것만 채운다', () => {
-  const it = (ing, o) => ({ name: 'a', status: 'using', cat: 'cream', ing, ...o });
-  assert.equal(P('gap', { items: [it('정제수')], prof: {} }).need, 'survey');
-  assert.equal(P('gap', { items: [it('')], prof: SENS }).need, 'items');
-  assert.equal(P('gap', { items: [it('정제수,판테놀', { cat: 'clean' })], prof: SENS }).need, 'items');
-  const p = P('gap', { items: [it('정제수,병풀추출물,세라마이드엔피')], prof: SENS });
-  assert.ok(p.axes.includes('잡티/미백')); assert.ok(!p.axes.includes('진정'));
-  assert.equal(P('gap', { items: [it('정제수,병풀추출물,세라마이드엔피,나이아신아마이드,판테놀')], prof: SENS }).need, 'none');
-});
-
 test('같은 제품에 매긴 만족도는 그 제품의 적합도에 영향을 주지 않는다', () => {
   const f = like => C.judge({ id: 'x', name: '가', ing: '정제수, 글리세린, 판테놀' }, { items: [{ id: 'x', name: '가', ing: '정제수, 글리세린, 판테놀', like }], prof: { types: ['건성'] } });
   for (const v of [5, -5]) assert.ok(!f(v).rows.some(r => /사용 이력/.test(r.t)));
@@ -132,4 +122,44 @@ test('요인은 괄호 없이 항목과 성분만 적는다', () => {
   const r = J('정제수,글리세린,판테놀,향료', { items: [it('a', '정제수,판테놀', 9, 0)], prof: { types: ['건성', '민감성'], avoid: [{ name: '향료' }] } });
   assert.ok(r.rows.some(x => /^보습: /.test(x.t)));
   for (const t of [...r.rows.map(x => x.t), ...r.limits]) assert.ok(!/\(/.test(t), t);
+});
+
+const rev = (n, ing, like, tags = []) => ({ id: 'r' + n, name: '제품' + n, ing, like, tags });
+const tenRev = [
+  ...[1, 2, 3, 4, 5, 6].map(n => rev(n, '정제수,글리세린,나이아신아마이드,카프릴릭/카프릭트라이글리세라이드,판테놀', 4)),
+  rev(7, '정제수,글리세린,코코넛오일,카프릴릭/카프릭트라이글리세라이드', -3), rev(8, '정제수,글리세린,코코넛오일,향료', -4), rev(9, '정제수,글리세린,알란토인', 0)];
+test('맞춤 성분 분석은 전성분이 있는 리뷰 10개부터 한다', () => {
+  const v = C.insight([...tenRev, rev(10, '', 5), { ...rev(1, '정제수', 3), id: 'dup' }]);
+  assert.equal(v.ready, false); assert.equal(v.n, 9); assert.deepEqual(v.blank, ['제품10']); assert.equal(v.good.length + v.bad.length, 0);
+});
+test('만족 제품과 불만족 제품을 가르는 성분만 고르고 흔한 성분은 뺀다', () => {
+  const items = [...tenRev, rev(10, '정제수,글리세린,판테놀,나이아신아마이드', 3)], v = C.insight(items), names = l => l.map(x => x.n).sort();
+  assert.deepEqual(names(v.good), ['나이아신아마이드', '판테놀']); assert.deepEqual(names(v.bad), ['코코넛오일']);
+});
+test('불만족 제품이 2개가 안 되면 안 맞을 성분을 내지 않고, 주의 성분은 항상 포함한다', () => {
+  const g = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => rev(n, '정제수,판테놀', 4));
+  assert.deepEqual(C.insight([...g, rev(10, '정제수,코코넛오일', -5)]).bad, []);
+  const items = [...g, rev(10, '정제수,코코넛오일', 1, ['좁쌀']), rev(11, '정제수,코코넛오일', 1, ['가려움'])], v = C.insight(items);
+  for (const s of C.suspects(items).list) assert.ok(v.bad.some(x => x.n === s.n)); assert.ok(v.bad.length > 0);
+});
+
+test('성분 지정 추천은 적합으로 확정한 성분만 고를 수 있다', () => {
+  const prof = { suit: [{ name: '병풀' }, { name: '코코넛오일' }], avoid: [{ name: '향료' }] }, x = { items: tenRev, prof };
+  assert.equal(P('ingr', { items: tenRev, prof: {} }).need, 'suit'); assert.equal(P('ingr', x).need, 'pick');
+  assert.equal(P('ingr', x, { ings: ['판테놀'] }).need, 'pick');
+  const p = P('ingr', x, { ings: ['병풀', '판테놀'] }); assert.deepEqual(p.ings, ['병풀']); assert.equal(p.need, undefined);
+  assert.equal(C.rate(p, { ing: '정제수,병풀추출물' }, { items: [], prof }).why, '지정 성분: 병풀추출물');
+  assert.equal(C.rate(p, { ing: '정제수,세라마이드엔피,코코넛오일' }, { items: [], prof }).skip, '선택 성분 없음');
+  assert.ok(C.rate(p, { ing: '정제수,병풀추출물,향료' }, { items: [], prof }).skip);
+});
+
+test('유사 제품 추천은 성분 몇 개만 같은 제품을 통과시키지 않는다', () => {
+  const ctx = { items: [{ name: 'g', like: 4, ing: '정제수,판테놀,세라마이드엔피,알란토인,병풀추출물,베타인,스쿠알란' }] }, x = '가나다라마바사아자차카타파하'.split('').map(c => c + '추출물').join(',');
+  assert.equal(C.rate(P('like', ctx), { ing: '정제수,' + x + ',판테놀,세라마이드엔피' }, ctx).skip, '성분 구성 유사도 낮음');
+});
+
+test('맞춤 추천은 메이크업을 기준 제품으로 쓰지 않는다', () => {
+  const ing = '정제수, 글리세린, 나이아신아마이드, 판테놀, 세라마이드엔피', mk = (name, cat) => ({ name, cat, ing, like: 4, status: 'using' });
+  assert.deepEqual(C.plan('like', { items: [mk('쿠션', 'makeup'), mk('크림', 'cream')], prof: {}, custom: [] }).from, ['크림']);
+  assert.equal(C.plan('like', { items: [mk('쿠션', 'makeup')], prof: {}, custom: [] }).need, 'liked');
 });
