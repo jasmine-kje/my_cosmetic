@@ -29,10 +29,10 @@ test('앞쪽에 있을수록 영향이 크다', () => {
   assert.ok(J('정제수,향료,' + tail, { prof }).score < J('정제수,' + tail + ',향료', { prof }).score);
   assert.ok(C.sim(['a', 'b', 'c', 'd'], ['a', 'b', 'x', 'y']) > C.sim(['c', 'd', 'a', 'b'], ['x', 'y', 'a', 'b']));
 });
-test('나와 같은 피부의 나쁜 후기는 더 크게, 많이 읽을수록 더 크게 깎는다', () => {
-  const sm = (skin, read) => ({ summary: { read, cases: [{ skin: [skin], effect: 'bad', what: '좁쌀', n: 1 }] } }), prof = { types: ['민감성'] };
-  const f = (s, r) => J('정제수,물질', { prof }, sm(s, r)).score;
-  assert.ok(f('민감성', 20) < f('건성', 20)); assert.ok(f('민감성', 20) < f('민감성', 3));
+test('다른 사용자의 리뷰는 적합도에 영향을 주지 않는다', () => {
+  const p = { name: '가', ing: '정제수, 글리세린, 판테놀' }, ctx = { items: [], prof: { types: ['민감성'] } };
+  const summary = { read: 50, cases: [{ skin: ['민감성'], effect: 'bad', what: '좁쌀', n: 5 }] };
+  assert.deepStrictEqual(C.judge({ ...p, summary }, ctx), C.judge(p, ctx));
 });
 test('의심 성분을 찾고, 있으면 60점을 넘지 못한다', () => {
   const items = [it('b1', '정제수,글리세린,코코넛오일,A', 2, 8, ['좁쌀']), it('b2', '정제수,글리세린,코코넛오일,B', 3, 5, ['가려움']), it('g1', '정제수,글리세린,세라마이드엔피,콜레스테롤', 9, 0), it('g2', '정제수,글리세린,C', 8, 1)];
@@ -42,9 +42,6 @@ test('의심 성분을 찾고, 있으면 60점을 넘지 못한다', () => {
 });
 test('향이나 가격 때문에 준 배드 점수로는 의심 성분을 만들지 않는다', () => {
   assert.equal(C.suspects([it('b1', 'x,y', 1, 9), it('b2', 'x,z', 1, 9), it('g1', 'q', 9, 0), it('g2', 'w', 9, 0)]).list.length, 0);
-});
-test('이미 써보고 안 맞은 제품은 크게 깎는다', () => {
-  assert.ok(J('정제수,판테놀', { items: [it('크림', '정제수,판테놀', 1, 9)] }, { name: '크림' }).score <= 25);
 });
 test('보여주는 점수의 합이 최종 점수와 같다', () => {
   const r = J('정제수,판테놀,세라마이드엔피', { prof: { types: ['건성'] } });
@@ -123,4 +120,16 @@ test('성분 보완 추천은 보유 제품에 없는 것만 채운다', () => {
   const p = P('gap', { items: [it('정제수,병풀추출물,세라마이드엔피')], prof: SENS });
   assert.ok(p.axes.includes('잡티/미백')); assert.ok(!p.axes.includes('진정'));
   assert.equal(P('gap', { items: [it('정제수,병풀추출물,세라마이드엔피,나이아신아마이드,판테놀')], prof: SENS }).need, 'none');
+});
+
+test('같은 제품에 매긴 만족도는 그 제품의 적합도에 영향을 주지 않는다', () => {
+  const f = like => C.judge({ id: 'x', name: '가', ing: '정제수, 글리세린, 판테놀' }, { items: [{ id: 'x', name: '가', ing: '정제수, 글리세린, 판테놀', like }], prof: { types: ['건성'] } });
+  for (const v of [5, -5]) assert.ok(!f(v).rows.some(r => /사용 이력/.test(r.t)));
+  assert.equal(f(5).score, f(-5).score);
+});
+
+test('요인은 괄호 없이 항목과 성분만 적는다', () => {
+  const r = J('정제수,글리세린,판테놀,향료', { items: [it('a', '정제수,판테놀', 9, 0)], prof: { types: ['건성', '민감성'], avoid: [{ name: '향료' }] } });
+  assert.ok(r.rows.some(x => /^보습: /.test(x.t)));
+  for (const t of [...r.rows.map(x => x.t), ...r.limits]) assert.ok(!/\(/.test(t), t);
 });

@@ -96,9 +96,8 @@ function sim(a, b) {
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const at = x => `${x.n}(${x.i + 1}번째)`;
 
-// product: {id, name, ing, summary}, ctx: {items, prof, custom}
+// product: {id, name, ing}, ctx: {items, prof, custom}. 다른 사람의 리뷰(summary)는 보지 않는다
 function judge(product, ctx) {
   const items = ctx.items || [], prof = ctx.prof || {}, cm = customMap(ctx.custom), list = parse(product.ing);
   if (!list.length) return null;
@@ -106,55 +105,38 @@ function judge(product, ctx) {
   const types = prof.types || [], worries = prof.worries || [], mine = [...types, ...worries];
   const own = items.filter(i => likeOf(i) != null || isBad(i)), key = s => String(s || '').replace(/\s/g, '').toLowerCase();
 
-  // 1. 같은 제품을 이미 써봤는지
+  // 1. 같은 제품에 직접 매긴 평가는 점수와 요인에 넣지 않는다. 비교할 때 자기 자신을 빼는 데만 쓴다
   const same = own.find(i => i.id === product.id || (product.name && key(i.name) === key(product.name)));
-  if (same && dislike(same)) add(-35, '사용 이력: 불만족');
-  else if (same && isGood(same)) add(25, '사용 이력: 만족');
 
   // 2. 써본 제품과 비슷한 정도
   const near = f => own.filter(i => i !== same && f(i)).map(i => ({ i, l: parse(i.ing) })).filter(x => x.l.length).map(x => ({ ...x, v: sim(list, x.l) })).sort((a, b) => b.v - a.v)[0];
   const g = near(isGood), b = near(dislike);
-  if (g && g.v >= .15) add(35 * g.v * force(g.i), `만족 제품 “${g.i.name}”과 성분 유사도 ${Math.round(g.v * 100)}%`);
-  if (b && b.v >= .15) add(-40 * b.v * force(b.i), `불만족 제품 “${b.i.name}”과 성분 유사도 ${Math.round(b.v * 100)}%`);
+  if (g && g.v >= .15) add(35 * g.v * force(g.i), `만족 제품 “${g.i.name}” 대비 성분 유사도 ${Math.round(g.v * 100)}%`);
+  if (b && b.v >= .15) add(-40 * b.v * force(b.i), `불만족 제품 “${b.i.name}” 대비 성분 유사도 ${Math.round(b.v * 100)}%`);
 
   // 3. 의심 성분
   const s = suspects(items), sus = s.list.filter(x => list.includes(x.n)).slice(0, 3);
-  sus.forEach(x => { const i = list.indexOf(x.n); add(-(8 + 14 * weight(i)), `주의 성분 ${at({ n: x.n, i })}: 반응 제품 ${x.b}/${s.B}`); });
+  sus.forEach(x => { const i = list.indexOf(x.n); add(-(8 + 14 * weight(i)), `주의 성분: ${x.n}`); });
 
   // 4. 피부 타입과 고민
   const hits = roleHits(list, cm), want = {};
   types.forEach(t => Object.entries(SKIN[t] || {}).forEach(([r, v]) => (want[r] ??= []).push([t, v])));
   worries.forEach(t => Object.entries(WORRY[t] || {}).forEach(([r, v]) => (want[r] ??= []).push([t, v])));
-  taste4roles(items).forEach(([r, v]) => (want[r] ??= []).push(['내 평가', v]));
+  taste4roles(items).forEach(([r, v]) => (want[r] ??= []).push(['개인 평가', v]));
   for (const [r, l] of Object.entries(want)) if (hits[r]) {
     const total = clamp(l.reduce((q, x) => q + x[1], 0), -14, 14), strong = Math.min(1, .35 + .65 * hits[r].reduce((q, x) => q + weight(x.i), 0));
-    const who = l.filter(x => Math.sign(x[1]) === Math.sign(total)).map(x => x[0]).join('·');
-    add(total * strong, `${r} 성분 (${who}): ${hits[r].slice(0, 3).map(at).join(', ')}${hits[r].length > 3 ? ` 외 ${hits[r].length - 3}개` : ''}`);
-  }
-
-  // 5. 리뷰 요약. 읽은 리뷰가 적으면 작게, 나와 피부가 같은 사람의 후기는 크게
-  const sm = product.summary, cases = sm?.cases || [], read = sm?.read || 0, trust = Math.min(1, Math.sqrt(read / 20));
-  if (cases.length) {
-    let sum = 0; const got = { good: [], bad: [] };
-    cases.forEach(c => {
-      const m = (c.skin || []).filter(x => mine.includes(x)), n = Math.min(c.n || 1, 5), bad = c.effect === 'bad';
-      const p = (bad ? -(m.length ? 12 : 4) : (m.length ? 8 : 3)) * trust * (.8 + .2 * n);
-      sum += p; got[bad ? 'bad' : 'good'].push({ p, t: `${m.length ? `${m.join('·')}` : '기타 피부'} ${c.what}` });
-    });
-    const k = Math.abs(sum) > 18 ? 18 / Math.abs(sum) : 1, uniq = l => [...new Set(l.map(x => x.t))].join(' / ');
-    if (got.bad.length) add(got.bad.reduce((q, x) => q + x.p, 0) * k, `부정 리뷰 (${read}건): ${uniq(got.bad)}`);
-    if (got.good.length) add(got.good.reduce((q, x) => q + x.p, 0) * k, `긍정 리뷰 (${read}건): ${uniq(got.good)}`);
+    add(total * strong, `${r}: ${hits[r].slice(0, 3).map(x => x.n).join(', ')}${hits[r].length > 3 ? ` 외 ${hits[r].length - 3}개` : ''}`);
   }
 
   // 결론. 피하는 성분은 다른 점수가 아무리 좋아도 못 뒤집는다
   let score = clamp(50 + rows.reduce((q, x) => q + x.p, 0), 0, 100); const limits = [];
   const no = (prof.avoid || []).map(a => [a.name, hit(a.name, list)]).filter(x => x[1].length);
-  no.forEach(([a, h]) => limits.push(`제외 성분 “${a}”: ${h.map(n => at({ n, i: list.indexOf(n) })).join(', ')} · 최대 20점`));
+  no.forEach(([a, h]) => limits.push(`제외 성분: ${h.join(', ')} · 최대 20점`));
   if (no.length) score = Math.min(score, 20);
   else if (sus.length && score > 60) { score = 60; limits.push('주의 성분 포함 · 최대 60점'); }
   const seen = own.filter(i => (isGood(i) || dislike(i)) && parse(i.ing).length).length;
-  const evidence = { records: seen, skin: mine.length, reviews: cases.length ? read : 0 };
-  const blind = !no.length && !rows.length && !seen && !mine.length && !cases.length;
+  const evidence = { records: seen, skin: mine.length };
+  const blind = !no.length && !rows.length && !seen && !mine.length;
   const [k, t] = no.length || score <= 25 ? ['no', '맞지 않음'] : blind ? ['unknown', '정보 부족'] : score <= 40 ? ['care', '주의'] : score < 65 ? ['mid', '무난함'] : ['yes', '잘 맞음'];
   return { k, t, score: blind ? null : score, rows: rows.sort((a, b) => Math.abs(b.p) - Math.abs(a.p)), limits, evidence, hits, n: list.length, unknown: list.filter(x => !known(x, cm)) };
 }
@@ -240,7 +222,7 @@ function rate(p, product, ctx) {
   if (p.kind === 'like') {
     const near = items.filter(i => isGood(i) && !foreign(i) && parse(i.ing).length).map(i => ({ n: i.name, v: sim(list, parse(i.ing)) })).sort((a, b) => b.v - a.v)[0], both = p.keys.filter(k => list.includes(k));
     if ((near?.v || 0) < .12 && both.length < 2) return { skip: '성분 유사도 낮음' };
-    return { score: (near?.v || 0) * 100 + both.length * 4 + base, why: [near && near.v >= .05 && `“${near.n}”과 성분 유사도 ${Math.round(near.v * 100)}%`, both.length && `공통 성분: ${both.slice(0, 4).join(', ')}`].filter(Boolean).join(' · ') };
+    return { score: (near?.v || 0) * 100 + both.length * 4 + base, why: [near && near.v >= .05 && `“${near.n}” 대비 성분 유사도 ${Math.round(near.v * 100)}%`, both.length && `공통 성분: ${both.slice(0, 4).join(', ')}`].filter(Boolean).join(' · ') };
   }
   const v = powers(product.ing, ctx.custom), axes = p.axes.filter(a => strong(v, a)), ings = p.ings.map(x => [x, list.filter(q => ACTIVES[x].some(w => q.includes(w)))]).filter(x => x[1].length);
   if (p.axes.length && !axes.length) return { skip: p.kind === 'gap' ? '보완 성분 부족' : '선택 효능 성분 부족' };
