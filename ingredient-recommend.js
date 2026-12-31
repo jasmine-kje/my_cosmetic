@@ -3,7 +3,7 @@
 // A     estimateIngredients: 고객 한 명의 리뷰 → 좋은 성분, 싫은 성분 후보 (베이지안 추정)
 // B     recommendProducts: 좋은 성분, 싫은 성분 리스트 → 카테고리별 추천 상품 n개
 //       안에서 filterProducts(먼저 거르기)와 scoreProducts(점수 계산)를 차례로 부른다
-// 이 파일 하나로 동작한다. 화면, DB, 서버, AI, 외부 패키지를 쓰지 않는다. 입력과 출력은 README에 있다.
+// 이 파일 하나로 동작한다. 화면, DB, 서버, AI, 외부 패키지를 쓰지 않는다. 입력과 출력은 docs/algorithm.md에 있다.
 
 // ── 기준값. 실제 데이터로 확인한 뒤 조정한다
 const RULE = {
@@ -105,7 +105,7 @@ function recommendProducts(input = {}) {
   return { categories: scoreProducts({ ...input, products }), excluded };
 }
 
-// ── B-1. 상품 필터. 점수를 계산하기 전에 조건에 맞지 않는 상품을 뺀다. 같은 조건의 SQL은 README에 있다
+// ── B-1. 상품 필터. 점수를 계산하기 전에 조건에 맞지 않는 상품을 뺀다. 같은 조건의 SQL은 docs/algorithm.md에 있다
 // products: [{ productId, name, brand, category, onSale, releasedAt }], rows: 상품들의 성분 표
 // goodIngredients: ['판테놀'], badIngredients: ['향료']. A의 결과를 그대로 넣어도 된다. categories(선택): ['토너', '앰플']
 function filterProducts({ products, rows, goodIngredients, badIngredients = [], purchases = [], categories } = {}) {
