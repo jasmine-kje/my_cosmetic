@@ -1,6 +1,7 @@
-// 리뷰 기반 추천·비추천 성분 분석
-// 고객 한 명의 리뷰와 전성분을 넣으면 추천 성분 후보와 비추천 성분 후보가 나온다.
-// 이 파일 하나로 동작한다. 화면, DB, 서버, AI, 외부 패키지를 쓰지 않는다.
+// 성분 기반 추천 알고리즘
+// analyzeIngredients: 고객 한 명의 리뷰와 전성분 → 추천·비추천 성분 후보
+// rankProducts: 확정한 성분과 상품 목록 → 추천 상품 순위
+// 이 파일 하나로 동작한다. 화면, DB, 서버, AI, 외부 패키지를 쓰지 않는다. 입력과 출력은 README에 있다.
 
 // ── 기준값. 실제 데이터로 확인한 뒤 조정한다
 const RULE = {
@@ -12,16 +13,25 @@ const RULE = {
   avoidCount: 2,        // 비추천: 불만족 제품 2개 이상에 함유
   avoidRatio: 2,        // 비추천: 만족 제품보다 2배 이상 자주 함유
   maxResults: 8,        // 각각 최대 8개
+
+  tailFrom: 11,         // 1% 이하 표시 성분이 없으면 11번째부터 1% 이하로 추정
+  tailValue: 0.25,      // 함량을 모르는 1% 이하 성분의 영향도. 순서와 상관없이 같다
+  minorPercent: 1,      // 비추천 성분 1개를 허용하는 최대 함량(%)
+  minorPenalty: 0.7,    // 허용한 비추천 성분이 있으면 상품 점수 × 0.7
+  brandMonths: 12,      // 브랜드 구매와 신제품을 보는 기간(개월)
+  brandCount: 2,        // 자주 산 브랜드: 2번 이상 구매
+  brandMinScore: 3,     // 평균 만족도가 3(보통)보다 낮은 브랜드는 가점 없음
+  brandBonus: [0.05, 0.1], // 2번 구매 5%, 3번 이상 10%
 };
 
-// 입력과 출력의 자세한 설명은 README에 있다
-// reviews: [{ productId, ingredients: '전성분(성분표 순서 그대로)', satisfaction: 1~5, goodPoints: [], badPoints: [] }]
+// ── 1. 추천·비추천 성분 찾기
+// reviews: [{ productId, ingredients: '전성분(성분표 순서 그대로)', amounts: {}, satisfaction: 1~5, goodPoints: [], badPoints: [] }]
 function analyzeIngredients(reviews) {
   if (!Array.isArray(reviews)) throw new TypeError('reviews는 배열이어야 합니다');
   // 1. 같은 제품은 마지막 리뷰만 남기고, 전성분과 만족도가 모두 있는 제품만 쓴다
   const last = new Map(reviews.map((r, i) => [r?.productId ?? `row-${i}`, r]));
   const rows = [...last.values()]
-    .map(r => ({ list: parseIngredients(r?.ingredients), score: r?.satisfaction, good: listOf(r?.goodPoints), bad: listOf(r?.badPoints) }))
+    .map(r => ({ ...read(r), score: r?.satisfaction, good: listOf(r?.goodPoints), bad: listOf(r?.badPoints) }))
     .filter(r => r.list.length && [1, 2, 3, 4, 5].includes(r.score));
 
   // 2. 만족 제품과 불만족 제품으로 나눈다. 피부 반응이 있었으면 만족도와 상관없이 불만족이다
@@ -40,7 +50,8 @@ function analyzeIngredients(reviews) {
     if (having.length < RULE.avoidCount || ratio < RULE.avoidRatio) continue;
     // 아쉬웠던 점과 이어지는 성분은 순위를 최대 2배까지 올린다. 예: 아쉬웠던 점 '향' → 향료
     const related = having.filter(r => r.bad.some(x => has(BAD_LINK[x], name))).length / having.length;
-    result.avoid.push({ name, count: having.length, of: disliked.length, score: ratio * (0.5 + position(name, having)) * (1 + related) });
+    // reaction: 따가움이나 트러블이 있었던 제품에 들어 있던 성분
+    result.avoid.push({ name, count: having.length, of: disliked.length, reaction: having.some(reacted), score: ratio * (0.5 + averageInfluence(name, having)) * (1 + related) });
   }
 
   // 4. 추천 후보: 만족 제품에 자주 있고 그 외 제품에는 드문 성분. 비추천 후보와 향·자극 성분은 뺀다
@@ -52,12 +63,98 @@ function analyzeIngredients(reviews) {
     if (having.length < RULE.recommendCount || ratio < RULE.recommendRatio) continue;
     // 좋았던 점과 이어지는 성분은 순위를 최대 2배까지 올린다. 예: 좋았던 점 '진정' → 병풀추출물
     const related = having.filter(r => r.good.some(x => has(GOOD_LINK[x], name))).length / having.length;
-    result.recommend.push({ name, count: having.length, of: liked.length, score: ratio * (known ? 1 : 0.6) * (0.5 + position(name, having)) * (having.length / liked.length) * (1 + related) });
+    result.recommend.push({ name, count: having.length, of: liked.length, score: ratio * (known ? 1 : 0.6) * (0.5 + averageInfluence(name, having)) * (having.length / liked.length) * (1 + related) });
   }
 
   // 5. 점수가 높은 순서로 정리한다
   for (const k of ['recommend', 'avoid']) result[k] = result[k].sort((a, b) => b.score - a.score).slice(0, RULE.maxResults);
   return result;
+}
+
+// ── 2. 추천 상품 순위
+// products: [{ productId, name, brand, ingredients, amounts, releasedAt }]
+// recommended: ['판테놀'], avoided: [{ name: '향료', reaction: false }], purchases: [{ productId, brand, date, satisfaction }]
+function rankProducts({ products, recommended, avoided = [], purchases = [], today, newBrandFirst = false, newProductFirst = false, limit = 10 } = {}) {
+  if (!Array.isArray(products) || !Array.isArray(recommended)) throw new TypeError('products와 recommended는 배열이어야 합니다');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today || '')) throw new TypeError("today는 'YYYY-MM-DD'여야 합니다");
+  const no = avoided.map(x => typeof x === 'string' ? { name: x, reaction: false } : x);
+  const brands = brandHistory(purchases, today), bought = new Set(purchases.map(x => x.productId)), picks = [], excluded = [];
+
+  for (const p of products) {
+    const out = reason => excluded.push({ productId: p.productId, reason });
+    const { list, percent, tail } = read(p);
+    if (!list.length) { out('전성분 없음'); continue; }
+    if (bought.has(p.productId)) { out('이미 구매한 상품'); continue; }
+
+    // 1. 비추천 성분: 기본은 제외. 1개뿐이고 영향이 작을 때만 감점하고 남긴다
+    const bad = list.filter(n => no.some(x => matches(x.name, n)));
+    if (bad.length >= 2) { out(`비추천 성분 ${bad.length}개: ${bad.join(', ')}`); continue; }
+    if (bad.length === 1) {
+      if (no.some(x => x.reaction && matches(x.name, bad[0]))) { out(`피부 반응 관련 성분: ${bad[0]}`); continue; }
+      const minor = percent.has(bad[0]) ? percent.get(bad[0]) <= RULE.minorPercent : list.indexOf(bad[0]) >= tail;
+      if (!minor) { out(`비추천 성분 영향 큼: ${bad[0]}`); continue; }
+    }
+
+    // 2. 추천 성분 점수: 들어 있는 추천 성분의 영향도를 더한다
+    const good = list.filter(n => !bad.includes(n) && recommended.some(x => matches(x, n)));
+    if (!good.length) { out('추천 성분 없음'); continue; }
+    const base = good.reduce((sum, n) => sum + influence(n, { list, percent, tail }), 0);
+
+    // 3. 자주 산 브랜드 가점. 미구매 브랜드 우선을 켜면 서로 반대되므로 끈다
+    const b = brands.get(brandKey(p.brand)), newBrand = !!brandKey(p.brand) && !b, newProduct = within(p.releasedAt, today);
+    const liked = b && b.count >= RULE.brandCount && (b.average === null || b.average >= RULE.brandMinScore);
+    const brandBonus = liked && !newBrandFirst ? RULE.brandBonus[Math.min(b.count - RULE.brandCount, RULE.brandBonus.length - 1)] : 0;
+    picks.push({
+      productId: p.productId, name: p.name, brand: p.brand,
+      score: base * (bad.length ? RULE.minorPenalty : 1) * (1 + brandBonus),
+      matched: good.map(n => ({ name: n, rank: list.indexOf(n) + 1, percent: percent.get(n) ?? null })),
+      caution: bad.map(n => ({ name: n, rank: list.indexOf(n) + 1, percent: percent.get(n) ?? null })),
+      brandBonus, newBrand, newProduct,
+    });
+  }
+
+  // 4. 켜 둔 우선 조건에 많이 맞는 상품을 앞에, 그 안에서는 점수 순서로 놓는다
+  const first = x => (newBrandFirst && x.newBrand) + (newProductFirst && x.newProduct);
+  picks.sort((x, y) => first(y) - first(x) || y.score - x.score);
+  return { picks: picks.slice(0, limit), excluded };
+}
+
+// 최근 12개월에 산 브랜드별 구매 횟수와 평균 만족도
+function brandHistory(purchases, today) {
+  const m = new Map();
+  for (const x of purchases) {
+    const k = brandKey(x.brand); if (!k || (x.date && !within(x.date, today))) continue;
+    const b = m.get(k) || { count: 0, scores: [], average: null };
+    b.count++; if ([1, 2, 3, 4, 5].includes(x.satisfaction)) b.scores.push(x.satisfaction);
+    b.average = b.scores.length ? b.scores.reduce((p, q) => p + q, 0) / b.scores.length : null; m.set(k, b);
+  }
+  return m;
+}
+const brandKey = s => String(s || '').replace(/\s/g, '').toLowerCase();
+function within(date, today) {
+  if (!date || date > today) return false;
+  const [a, b] = [date, today].map(x => x.split('-').map(Number));
+  return (b[0] - a[0]) * 12 + b[1] - a[1] - (b[2] < (a[2] || 1) ? 1 : 0) < RULE.brandMonths;
+}
+// "병풀"처럼 일부만 적은 이름도 찾는다. 한 글자는 똑같을 때만
+const matches = (want, name) => { const w = unifyName(String(want)); return w === name || (w === '에탄올' ? name === '변성알코올' : w.length > 1 && name.includes(w)); };
+
+// ── 함량과 영향도
+// 영향도는 0.05~1. 실제 함량이 있으면 함량으로, 없으면 성분표 순서로 정한다
+function influence(name, { list, percent, tail }) {
+  if (percent.has(name)) return Math.min(1, Math.max(0.05, 0.4 + 0.3 * Math.log10(percent.get(name)))); // 100% 1.0, 10% 0.7, 1% 0.4, 0.1% 0.1
+  const i = list.indexOf(name);
+  return i >= tail ? RULE.tailValue : 1 / (1 + 0.12 * i); // 1번째 1.0, 3번째 0.81, 6번째 0.63
+}
+const averageInfluence = (name, rows) => rows.reduce((s, r) => s + influence(name, r), 0) / rows.length;
+
+// 제품 하나를 읽는다. list 성분 이름, percent 함량을 아는 성분, tail 1% 이하로 보는 첫 위치
+function read(p) {
+  const entries = parseIngredients(p?.ingredients), list = entries.map(x => x.name), percent = new Map();
+  entries.forEach(x => x.percent && percent.set(x.name, x.percent));
+  for (const [k, v] of Object.entries(p?.amounts || {})) if (v > 0 && v <= 100 && list.includes(unifyName(k))) percent.set(unifyName(k), +v);
+  const mark = list.findIndex(n => ONE_PERCENT.includes(n));
+  return { list, percent, tail: mark >= 0 ? Math.min(mark, RULE.tailFrom - 1) : RULE.tailFrom - 1 };
 }
 
 // ── 계산에 쓰는 작은 함수
@@ -66,16 +163,27 @@ const namesIn = rows => new Set(rows.flatMap(r => r.list));
 const has = (words, name) => (words || []).some(w => name.includes(w));
 // 함유 비율. 제품 수가 적을 때 0%나 100%로 치우치지 않게 0.5와 1을 더한다
 const share = (name, rows) => (rows.filter(r => r.list.includes(name)).length + 0.5) / (rows.length + 1);
-// 성분표 위치. 앞쪽일수록 크다: 1번째 1.0, 6번째 0.63, 11번째 0.45
-const position = (name, rows) => rows.reduce((s, r) => s + 1 / (1 + r.list.indexOf(name) * 0.12), 0) / rows.length;
 const isIrritant = name => name === '에탄올' || has(IRRITANT, name);
 const isCommon = name => COMMON.includes(name) || (!has(EFFECTIVE, name) && !has(OILY, name) && !has(FRAGRANCE, name) && !isIrritant(name) && (FILLER.test(name) || has(FORMULA, name)));
 
-// 전성분 글자를 성분 이름 목록으로 바꾼다. 영문·옛 표기는 한 이름으로 맞추고 함량 표기는 지운다
+// 전성분 글자를 [{ name, percent }]로 바꾼다. 영문·옛 표기는 한 이름으로 맞추고, 적힌 함량은 %로 바꿔 둔다
 function parseIngredients(text) {
-  let t = String(text || '').replace(/(\d),(\d)/g, '$1\u0001$2'); // "1,2-헥산다이올"의 쉼표는 구분자가 아니다
+  let t = String(text || '').replace(/\([^()]*\)|\[[^\[\]]*\]/g, m => m.replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/[,;、·\n]/g, ' ')); // 괄호 안의 쉼표는 구분자가 아니다
+  t = t.replace(/(\d),(?=\d)/g, '$1\u0001'); // "1,2-헥산다이올"의 쉼표도 구분자가 아니다
   t = /[,;、]/.test(t) ? t.replace(/\n/g, ' ') : t.replace(/\n/g, ',');
-  return [...new Set(t.split(/[,;、·]/).map(x => unifyName(x.replace(/\u0001/g, ','))).filter(x => x && x.length < 80))];
+  const m = new Map();
+  for (const raw of t.split(/[,;、·]/)) {
+    const x = raw.replace(/\u0001/g, ','), name = unifyName(x), percent = amountOf(x);
+    if (!name || name.length >= 80) continue;
+    if (!m.has(name)) m.set(name, percent); else if (percent && !m.get(name)) m.set(name, percent);
+  }
+  return [...m].map(([name, percent]) => ({ name, percent }));
+}
+// "150,000ppm" → 15, "5%" → 5. 함량이 없거나 100%를 넘으면 null
+function amountOf(text) {
+  const m = /(\d[\d.,]*)\s*(%|ppm|ppb)/i.exec(text); if (!m) return null;
+  const n = +m[1].replace(/,(?=\d{3}(?!\d))/g, '').replace(',', '.'), v = n / { '%': 1, ppm: 1e4, ppb: 1e7 }[m[2].toLowerCase()];
+  return v > 0 && v <= 100 ? v : null;
 }
 function unifyName(name) {
   const k = name.toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, '').replace(/[\d.,]+\s*(%|ppm|ppb)/g, '').replace(/[\s.*]+/g, '');
@@ -85,6 +193,8 @@ function unifyName(name) {
 // ── 성분 목록. 자체 성분 사전이 있으면 이 부분만 바꾼다
 // 피부 반응으로 보는 아쉬웠던 점
 const REACTION = ['따가움', '트러블'];
+// 보통 1% 이하로 쓰는 성분. 이 성분부터 뒤는 1% 이하로 보고 순서를 믿지 않는다
+const ONE_PERCENT = ['페녹시에탄올', '에틸헥실글리세린', '다이소듐이디티에이', '카보머', '잔탄검'];
 // 거의 모든 제품에 있어 분석에서 빼는 성분(이름이 같을 때)
 const COMMON = ['정제수', '글리세린', '부틸렌글라이콜', '프로판다이올', '다이프로필렌글라이콜', '1,2-헥산다이올', '에틸헥실글리세린', '카보머', '잔탄검', '트로메타민', '다이소듐이디티에이', '하이드록시아세토페논', '펜틸렌글라이콜', '토코페롤'];
 // 제형을 만드는 성분이라 분석에서 빼는 성분(이름에 들어 있을 때)
@@ -121,4 +231,4 @@ const SAME_NAME = {
   프로필렌글리콜: '프로필렌글라이콜', 락트산: '락틱애씨드', 조합향료: '향료', 이소프로필팔미테이트: '아이소프로필팔미테이트', 이소프로필미리스테이트: '아이소프로필미리스테이트',
 };
 
-module.exports = { analyzeIngredients };
+module.exports = { analyzeIngredients, rankProducts };
