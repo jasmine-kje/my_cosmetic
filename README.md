@@ -128,3 +128,4 @@ console.log('제외:', result.excluded);
 | `test.js` | 테스트 |
 | `docs/algorithm.md` | 알고리즘 명세 |
 | `docs/simulation.md` | 시뮬레이션 결과 |
+| [`docs/올리브영_성분기반추천_제안.pptx`](docs/올리브영_성분기반추천_제안.pptx) | 제안서(21장) |
