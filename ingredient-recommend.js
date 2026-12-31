@@ -26,7 +26,7 @@ const RULE = {
   brandMinScore: 3,     // 평균 만족도가 3(보통)보다 낮은 브랜드는 가점 없음
   brandBonus: [0.05, 0.1], // 2번 구매 5%, 3번 이상 10%
   similarPeople: 30,    // 비슷한 고객 반응: 평가한 사람이 30명 이상일 때만 본다
-  similarRate: 0.7,     // 보정한 만족 비율이 70% 이상이면 '이 정도는 괜찮은 상품'
+  similarRate: 0.7,     // 보정한 만족 비율이 70% 이상이면 '조건부 적합 상품'
   similarPrior: 20,     // 보정: 만족 반, 불만족 반인 가상의 20명을 더한다
   tieWidth: 0.01,       // 점수 차이가 이 값 이하이면 동점으로 보고 무작위로 고른다. 0이면 정확히 같을 때만
 };
@@ -129,7 +129,7 @@ function filterProducts({ products, rows, goodIngredients, badIngredients = [], 
 // ── B-2. 점수 계산. 필터를 통과한 상품만 넣는다
 // rows: 좋은 성분과 싫은 성분의 행만 있으면 된다. n: 카테고리마다 추천할 상품 수
 // similar(선택): [{ productId, people: 120, satisfied: 96 }] 피부타입이 비슷한 고객의 상품별 집계
-// nOkay: 카테고리마다 따로 보여줄 '이 정도는 괜찮은 상품' 수. n에 포함하지 않는다
+// nOkay: 카테고리마다 따로 보여줄 '조건부 적합 상품' 수. n에 포함하지 않는다
 // random: 0 이상 1 미만을 돌려주는 함수. 같은 결과를 다시 내야 할 때만 바꾼다
 function scoreProducts({ products, rows, goodIngredients, badIngredients = [], purchases = [], categories, today, newBrandFirst = false, newProductFirst = false, n = 10, nOkay = 3, similar = [], tieWidth = RULE.tieWidth, random = Math.random } = {}) {
   needArrays({ products, rows, goodIngredients });

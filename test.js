@@ -90,7 +90,7 @@ test('점수: 동점끼리만 무작위로 고르고, 차이가 분명한 순서
   const again = () => { seed = 5; return ids(run(list, { random })); }; assert.deepEqual(again(), again());
   assert.throws(() => run(list, { n: 0 }), TypeError);
 });
-test('이 정도는 괜찮은 상품: 싫은 성분이 조금 들었고 비슷한 고객이 만족한 상품만 따로 낸다', () => {
+test('조건부 적합 상품: 싫은 성분이 조금 들었고 비슷한 고객이 만족한 상품만 따로 낸다', () => {
   const small = '정제수, 판테놀, 카보머, 향료', list = [P('ok', small), P('few', small), P('low', small), P('clean', '정제수, 판테놀'), P('much', '향료, 판테놀'), P('two', small + ', 코코넛오일')];
   const similar = [['ok', 120, 96], ['few', 29, 29], ['low', 120, 70], ['clean', 500, 490], ['much', 500, 490], ['two', 500, 490]].map(([productId, people, satisfied]) => ({ productId, people, satisfied }));
   const r = run(list, { similar, n: 1 }), g = r.groups[0];
