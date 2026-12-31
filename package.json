@@ -1,0 +1,9 @@
+{
+  "name": "ingredient-recommend-proposal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "성분 기반 추천 로직 제안의 참고 코드",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test", "example": "node example.js" }
+}
