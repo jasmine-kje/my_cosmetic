@@ -163,3 +163,39 @@ test('맞춤 추천은 메이크업을 기준 제품으로 쓰지 않는다', ()
   assert.deepEqual(C.plan('like', { items: [mk('쿠션', 'makeup'), mk('크림', 'cream')], prof: {}, custom: [] }).from, ['크림']);
   assert.equal(C.plan('like', { items: [mk('쿠션', 'makeup')], prof: {}, custom: [] }).need, 'liked');
 });
+test('생활 환경은 핵심 관리 항목에 반영하고, 답이 없으면 예전과 같다', () => {
+  const p = { types: ['중성'], worries: [] };
+  assert.deepEqual(C.axesOf({ ...p, survey: { dry: '0' } }), C.axesOf(p));
+  assert.ok(!C.axesOf(p).includes('산뜻함') && C.axesOf({ ...p, survey: { env: ['고온다습'] } }).includes('산뜻함'));
+});
+test('계절에 따라 같은 후보의 순위와 통과 여부가 달라진다', () => {
+  assert.deepEqual([0, 2, 5, 8, 11].map(m => C.seasonNow(new Date(2026, m, 15))), ['겨울', '봄', '여름', '가을', '겨울']);
+  const prof = { types: ['중성'], suit: [{ name: '판테놀' }] }, rich = { name: 'r', ing: '정제수,세라마이드엔피,판테놀,소듐하이알루로네이트,콜레스테롤' }, light = { name: 'l', ing: '정제수,판테놀,병풀추출물,나이아신아마이드' };
+  const s = (p, season) => C.rate(C.plan('ingr', { items: [], prof }, { ings: ['판테놀'], season }), p, { items: [], prof }).score;
+  assert.ok(s(rich, '겨울') - s(light, '겨울') > s(rich, '여름') - s(light, '여름'));
+  assert.equal(C.plan('ingr', { items: [], prof }, { ings: ['판테놀'], season: '' }).season, undefined);
+});
+test('다른 사용자의 리뷰는 유사 제품 추천 순위에만 들어간다', () => {
+  const items = [{ id: 'a', name: 'a', ing: '정제수,판테놀,세라마이드엔피', like: 4 }], prof = { types: ['민감성'], suit: [{ name: '판테놀' }] }, c = { items, prof };
+  const x = { name: 'x', ing: '정제수,판테놀,세라마이드엔피,알란토인' }, sum = (effect, n) => ({ read: 20, cases: [{ skin: ['민감성'], effect, what: 'w', n }] });
+  const L = C.plan('like', c), g = C.rate(L, { ...x, summary: sum('good', 4) }, c), n = C.rate(L, x, c), b = C.rate(L, { ...x, summary: sum('bad', 2) }, c);
+  assert.ok(g.score > n.score && n.score > b.score); assert.match(C.rate(L, { ...x, summary: sum('bad', 5) }, c).skip, /부정 리뷰/);
+  const I = C.plan('ingr', c, { ings: ['판테놀'] });
+  assert.deepEqual(C.rate(I, { ...x, summary: sum('bad', 5) }, c), C.rate(I, x, c));
+  assert.deepEqual(C.judge({ ...x, summary: sum('bad', 5) }, c), C.judge(x, c));
+});
+test('선호 브랜드는 만족 제품 2개부터, 적합 성분은 앞쪽에 쓰는 브랜드부터 보여준다', () => {
+  const m = (name, brand, ing, like, cat = 'cream') => ({ id: name, name, brand, ing, like, cat });
+  const items = [m('1', '가 나', '정제수,판테놀', 4), m('2', '가나', '정제수,판테놀', 3), m('3', '다', '정제수,글리세린,향료,병풀추출물,판테놀', 5), m('4', '라', '', 5, 'makeup'), m('5', '라', '', 5, 'makeup')];
+  const r = C.brands(items, [], { suit: [{ name: '판테놀' }] }, []);
+  assert.deepEqual(r.liked.map(b => [b.brand, b.good]), [['가 나', 2]]);
+  assert.deepEqual(r.ings[0].brands.map(b => b.brand), ['가 나', '다']);
+  assert.deepEqual(C.brands([], [], {}, []), { liked: [], ings: [] });
+});
+test('우선 노출은 켠 조건만 보고, 출시 월이 분명한 신제품만 센다', () => {
+  const now = new Date(2026, 11, 31), items = [{ brand: '가 나' }], x = { brand: '다', rel: '2026-03' };
+  assert.equal(C.priority(x, items, {}, now).rank, 0);
+  assert.deepEqual(C.priority(x, items, { brand: true, fresh: true }, now).tags, ['미구매 브랜드', '신제품 2026.03 출시']);
+  assert.equal(C.priority({ brand: '가나', rel: '' }, items, { brand: true, fresh: true }, now).rank, 0);
+  assert.deepEqual(['2025-12', '2025-11', '2027-01', '2026', '2026-13'].map(r => C.isNew(r, now)), [true, false, false, false, false]);
+});
