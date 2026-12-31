@@ -1,122 +1,194 @@
 // 성분 기반 추천 알고리즘
-// analyzeIngredients: 고객 한 명의 리뷰와 전성분 → 추천·비추천 성분 후보
-// rankProducts: 확정한 성분과 상품 목록 → 추천 상품 순위
+// 준비  toIngredientRows: 전성분 글 → 성분 표에 넣을 행
+// A     estimateIngredients: 고객 한 명의 리뷰 → 좋은 성분, 싫은 성분 후보 (베이지안 추정)
+// B     recommendProducts: 좋은 성분, 싫은 성분 리스트 → 카테고리별 추천 상품 n개
+//       안에서 filterProducts(먼저 거르기)와 scoreProducts(점수 계산)를 차례로 부른다
 // 이 파일 하나로 동작한다. 화면, DB, 서버, AI, 외부 패키지를 쓰지 않는다. 입력과 출력은 README에 있다.
 
 // ── 기준값. 실제 데이터로 확인한 뒤 조정한다
 const RULE = {
-  minProducts: 10,      // 분석에 필요한 평가 제품 수
-  likedFrom: 4,         // 만족도 4(만족), 5(매우 만족)는 만족 제품
-  dislikedTo: 2,        // 만족도 1(불만족), 2(아쉬움)는 불만족 제품
-  recommendCount: 3,    // 추천: 만족 제품 3개 이상에 함유
-  recommendRatio: 1.5,  // 추천: 그 외 제품보다 1.5배 이상 자주 함유
-  avoidCount: 2,        // 비추천: 불만족 제품 2개 이상에 함유
-  avoidRatio: 2,        // 비추천: 만족 제품보다 2배 이상 자주 함유
-  maxResults: 8,        // 각각 최대 8개
-
+  // 준비. 성분 표
   tailFrom: 11,         // 1% 이하 표시 성분이 없으면 11번째부터 1% 이하로 추정
   tailValue: 0.25,      // 함량을 모르는 1% 이하 성분의 영향도. 순서와 상관없이 같다
-  minorPercent: 1,      // 비추천 성분 1개를 허용하는 최대 함량(%)
-  minorPenalty: 0.7,    // 허용한 비추천 성분이 있으면 상품 점수 × 0.7
+  // A. 성분 추정
+  minReviews: 3,        // 추정에 필요한 평가 제품 수
+  minHaving: 2,         // 후보가 되려면 그 성분이 든 평가 제품이 2개 이상
+  priorStrength: 2,     // 사전값의 무게. 리뷰 2개만큼
+  linkWeight: 1.5,      // 고른 이유와 이어지는 성분은 그 리뷰의 무게를 1.5배로
+  recommendFrom: 0.8,   // 맞을 확률이 80% 이상이면 좋은 성분 후보
+  avoidTo: 0.2,         // 맞을 확률이 20% 이하면 싫은 성분 후보
+  maxResults: 8,        // 각각 최대 8개
+  // B. 상품 필터와 점수
+  minorPercent: 1,      // 싫은 성분 1개를 허용하는 최대 함량(%)
+  minorPenalty: 0.7,    // 허용한 싫은 성분이 있으면 상품 점수 × 0.7
   brandMonths: 12,      // 브랜드 구매와 신제품을 보는 기간(개월)
   brandCount: 2,        // 자주 산 브랜드: 2번 이상 구매
   brandMinScore: 3,     // 평균 만족도가 3(보통)보다 낮은 브랜드는 가점 없음
   brandBonus: [0.05, 0.1], // 2번 구매 5%, 3번 이상 10%
+  similarPeople: 30,    // 비슷한 고객 반응: 평가한 사람이 30명 이상일 때만 본다
+  similarRate: 0.7,     // 보정한 만족 비율이 70% 이상이면 '이 정도는 괜찮은 상품'
+  similarPrior: 20,     // 보정: 만족 반, 불만족 반인 가상의 20명을 더한다
+  tieWidth: 0.01,       // 점수 차이가 이 값 이하이면 동점으로 보고 무작위로 고른다. 0이면 정확히 같을 때만
 };
 
-// ── 1. 추천·비추천 성분 찾기
-// reviews: [{ productId, ingredients: '전성분(성분표 순서 그대로)', amounts: {}, satisfaction: 1~5, goodPoints: [], badPoints: [] }]
-function analyzeIngredients(reviews) {
-  if (!Array.isArray(reviews)) throw new TypeError('reviews는 배열이어야 합니다');
-  // 1. 같은 제품은 마지막 리뷰만 남기고, 전성분과 만족도가 모두 있는 제품만 쓴다
-  const last = new Map(reviews.map((r, i) => [r?.productId ?? `row-${i}`, r]));
-  const rows = [...last.values()]
-    .map(r => ({ ...read(r), score: r?.satisfaction, good: listOf(r?.goodPoints), bad: listOf(r?.badPoints) }))
-    .filter(r => r.list.length && [1, 2, 3, 4, 5].includes(r.score));
+// ── 준비. 전성분 정리. 제품 하나를 성분마다 한 행으로 바꾼다
+// product: { productId, ingredients: '전성분 글', amounts: { 성분: % } }
+// 행: { productId, ingredient, rank 순서, percent 함량(모르면 null), low 1% 이하인지, influence 영향도 0.05~1 }
+function toIngredientRows(product) {
+  const entries = parseIngredients(product?.ingredients), known = new Map();
+  entries.forEach(x => x.percent && known.set(x.name, x.percent));
+  for (const [k, v] of Object.entries(product?.amounts || {})) if (v > 0 && v <= 100) known.set(unifyName(k), +v);
+  const mark = entries.findIndex(x => ONE_PERCENT.includes(x.name)), tail = mark >= 0 ? Math.min(mark, RULE.tailFrom - 1) : RULE.tailFrom - 1;
+  return entries.map(({ name }, i) => {
+    const percent = known.get(name) ?? null, low = percent ? percent <= RULE.minorPercent : i >= tail;
+    const influence = percent ? clamp(0.4 + 0.3 * Math.log10(percent), 0.05, 1) // 100% 1.0, 10% 0.7, 1% 0.4, 0.1% 0.1
+      : low ? RULE.tailValue : 1 / (1 + 0.12 * i);                             // 1번째 1.0, 3번째 0.81, 6번째 0.63
+    return { productId: product.productId, ingredient: name, rank: i + 1, percent, low, influence };
+  });
+}
 
-  // 2. 만족 제품과 불만족 제품으로 나눈다. 피부 반응이 있었으면 만족도와 상관없이 불만족이다
-  const reacted = r => r.bad.some(x => REACTION.includes(x));
-  const liked = rows.filter(r => r.score >= RULE.likedFrom && !reacted(r));
-  const disliked = rows.filter(r => r.score <= RULE.dislikedTo || reacted(r));
-  const others = rows.filter(r => !liked.includes(r)); // 만족 제품이 아닌 전부
-
-  const result = { ready: rows.length >= RULE.minProducts, products: rows.length, needed: Math.max(0, RULE.minProducts - rows.length), skipped: last.size - rows.length, liked: liked.length, disliked: disliked.length, recommend: [], avoid: [] };
+// ── A. 내 성분 찾기: 베타 분포를 쓰는 베이지안 추정
+// 성분마다 "든 제품의 만족률"과 "안 든 제품의 만족률"을 추정하고, 든 쪽이 더 높을 확률을 구한다.
+// 본인의 다른 제품과 비교하므로 만족도를 후하게 주는 사람도 모든 성분이 높게 나오지 않는다
+// reviews: [{ productId, satisfaction: 1~5, goodPoints: [], badPoints: [] }], rows: 평가한 제품들의 성분 표
+// priors(선택): { average: 0.7, ingredients: { 판테놀: 0.8 } } 비슷한 피부타입 고객의 전체 만족률과 성분별 만족률
+function estimateIngredients({ reviews, rows, priors } = {}) {
+  if (!Array.isArray(reviews) || !Array.isArray(rows)) throw new TypeError('reviews와 rows는 배열이어야 합니다');
+  const byProduct = new Map(), last = new Map(reviews.filter(Boolean).map(r => [r.productId, r]));
+  for (const x of rows) { if (!byProduct.has(x.productId)) byProduct.set(x.productId, new Map()); byProduct.get(x.productId).set(x.ingredient, x); }
+  const used = [...last.values()].filter(r => byProduct.has(r.productId) && [1, 2, 3, 4, 5].includes(r.satisfaction)).map(r => {
+    const good = listOf(r.goodPoints), bad = listOf(r.badPoints), reacted = bad.some(x => REACTION.includes(x));
+    // y: 만족 정도 0~1. 따가움이나 트러블이 있었으면 만족도와 상관없이 0
+    return { has: byProduct.get(r.productId), y: reacted ? 0 : (r.satisfaction - 1) / 4, good, bad, reacted };
+  });
+  const result = { ready: used.length >= RULE.minReviews, reviews: used.length, needed: Math.max(0, RULE.minReviews - used.length), skipped: last.size - used.length, goodIngredients: [], badIngredients: [] };
   if (!result.ready) return result;
 
-  // 3. 비추천 후보: 불만족 제품에 자주 있고 만족 제품에는 드문 성분
-  if (disliked.length >= RULE.avoidCount && liked.length >= 2) for (const name of namesIn(disliked)) {
-    if (isCommon(name)) continue;
-    const having = disliked.filter(r => r.list.includes(name)), ratio = share(name, disliked) / share(name, liked);
-    if (having.length < RULE.avoidCount || ratio < RULE.avoidRatio) continue;
-    // 아쉬웠던 점과 이어지는 성분은 순위를 최대 2배까지 올린다. 예: 아쉬웠던 점 '향' → 향료
-    const related = having.filter(r => r.bad.some(x => has(BAD_LINK[x], name))).length / having.length;
-    // reaction: 따가움이나 트러블이 있었던 제품에 들어 있던 성분
-    result.avoid.push({ name, count: having.length, of: disliked.length, reaction: having.some(reacted), score: ratio * (0.5 + averageInfluence(name, having)) * (1 + related) });
-  }
+  const total = used.reduce((s, r) => s + r.y, 0), k = RULE.priorStrength;
+  const own = clamp((total + 1) / (used.length + 2), 0.05, 0.95); // 본인 평균. 사전값이 없을 때 모든 성분의 출발점
+  const seen = new Map();
+  for (const r of used) for (const x of r.has.values()) { if (!seen.has(x.ingredient)) seen.set(x.ingredient, []); seen.get(x.ingredient).push(r); }
 
-  // 4. 추천 후보: 만족 제품에 자주 있고 그 외 제품에는 드문 성분. 비추천 후보와 향·자극 성분은 뺀다
-  const avoided = new Set(result.avoid.map(x => x.name));
-  if (liked.length >= RULE.recommendCount) for (const name of namesIn(liked)) {
-    const known = has(EFFECTIVE, name) || has(OILY, name);
-    if (avoided.has(name) || isCommon(name) || has(FRAGRANCE, name) || isIrritant(name) || !(known || PLANT.test(name))) continue;
-    const having = liked.filter(r => r.list.includes(name)), ratio = share(name, liked) / share(name, others);
-    if (having.length < RULE.recommendCount || ratio < RULE.recommendRatio) continue;
-    // 좋았던 점과 이어지는 성분은 순위를 최대 2배까지 올린다. 예: 좋았던 점 '진정' → 병풀추출물
-    const related = having.filter(r => r.good.some(x => has(GOOD_LINK[x], name))).length / having.length;
-    result.recommend.push({ name, count: having.length, of: liked.length, score: ratio * (known ? 1 : 0.6) * (0.5 + averageInfluence(name, having)) * (having.length / liked.length) * (1 + related) });
+  for (const [name, having] of seen) {
+    if (having.length < RULE.minHaving || isCommon(name)) continue;
+    const start = clamp(own + ((priors?.ingredients?.[name] ?? priors?.average ?? 0) - (priors?.average ?? priors?.ingredients?.[name] ?? 0)), 0.05, 0.95);
+    let a = k * start, b = k * (1 - start), sum = 0;
+    for (const r of having) {
+      const linked = r.y >= 0.5 ? r.good.some(p => has(GOOD_LINK[p], name)) : r.bad.some(p => has(BAD_LINK[p], name));
+      const w = (0.5 + 0.5 * r.has.get(name).influence) * (linked ? RULE.linkWeight : 1);
+      a += w * r.y; b += w * (1 - r.y); sum += r.y;
+    }
+    const restGood = total - sum, rest = used.length - having.length;
+    const probability = chanceHigher(a, b, k * own + restGood, k * (1 - own) + rest - restGood);
+    const x = { name, probability, reviews: having.length, evidence: having.length >= 6 ? '충분' : having.length >= 4 ? '보통' : '적음', satisfaction: 1 + 4 * sum / having.length, others: rest ? 1 + 4 * restGood / rest : null };
+    if (probability >= RULE.recommendFrom && canRecommend(name) && !having.some(r => r.reacted)) result.goodIngredients.push(x);
+    if (probability <= RULE.avoidTo) result.badIngredients.push({ ...x, reaction: having.some(r => r.reacted) });
   }
-
-  // 5. 점수가 높은 순서로 정리한다
-  for (const k of ['recommend', 'avoid']) result[k] = result[k].sort((a, b) => b.score - a.score).slice(0, RULE.maxResults);
+  result.goodIngredients.sort((x, y) => y.probability - x.probability || y.reviews - x.reviews);
+  result.badIngredients.sort((x, y) => x.probability - y.probability || y.reviews - x.reviews);
+  for (const key of ['goodIngredients', 'badIngredients']) result[key] = result[key].slice(0, RULE.maxResults);
   return result;
 }
 
-// ── 2. 추천 상품 순위
-// products: [{ productId, name, brand, ingredients, amounts, releasedAt }]
-// recommended: ['판테놀'], avoided: [{ name: '향료', reaction: false }], purchases: [{ productId, brand, date, satisfaction }]
-function rankProducts({ products, recommended, avoided = [], purchases = [], today, newBrandFirst = false, newProductFirst = false, limit = 10 } = {}) {
-  if (!Array.isArray(products) || !Array.isArray(recommended)) throw new TypeError('products와 recommended는 배열이어야 합니다');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(today || '')) throw new TypeError("today는 'YYYY-MM-DD'여야 합니다");
-  const no = avoided.map(x => typeof x === 'string' ? { name: x, reaction: false } : x);
-  const brands = brandHistory(purchases, today), bought = new Set(purchases.map(x => x.productId)), picks = [], excluded = [];
+// 베타(a1, b1)에서 뽑은 값이 베타(a2, b2)에서 뽑은 값보다 클 확률. 0~1을 200칸으로 나눠 더한다
+function chanceHigher(a1, b1, a2, b2) {
+  const N = 200, bar = (a, b) => { const l = []; for (let i = 0; i < N; i++) { const x = (i + 0.5) / N; l.push((a - 1) * Math.log(x) + (b - 1) * Math.log(1 - x)); } const m = Math.max(...l), e = l.map(v => Math.exp(v - m)), s = e.reduce((p, q) => p + q, 0); return e.map(v => v / s); };
+  const p = bar(a1, b1), q = bar(a2, b2); let below = 0, sum = 0;
+  for (let i = 0; i < N; i++) { sum += p[i] * (below + q[i] / 2); below += q[i]; }
+  return sum;
+}
 
+// ── B. 상품 추천
+// 입력 항목은 filterProducts와 scoreProducts의 설명에 있다. 상품이 많으면 filterProducts 대신 DB 쿼리를 쓰고 scoreProducts만 부른다
+function recommendProducts(input = {}) {
+  const { products, excluded } = filterProducts(input);
+  return { categories: scoreProducts({ ...input, products }), excluded };
+}
+
+// ── B-1. 상품 필터. 점수를 계산하기 전에 조건에 맞지 않는 상품을 뺀다. 같은 조건의 SQL은 README에 있다
+// products: [{ productId, name, brand, category, onSale, releasedAt }], rows: 상품들의 성분 표
+// goodIngredients: ['판테놀'], badIngredients: ['향료']. A의 결과를 그대로 넣어도 된다. categories(선택): ['토너', '앰플']
+function filterProducts({ products, rows, goodIngredients, badIngredients = [], purchases = [], categories } = {}) {
+  needArrays({ products, rows, goodIngredients });
+  const found = confirmedRows(rows, goodIngredients, badIngredients), bought = new Set(purchases.map(x => x.productId)), left = [], excluded = [];
   for (const p of products) {
-    const out = reason => excluded.push({ productId: p.productId, reason });
-    const { list, percent, tail } = read(p);
-    if (!list.length) { out('전성분 없음'); continue; }
-    if (bought.has(p.productId)) { out('이미 구매한 상품'); continue; }
+    if (categories && !categories.includes(p.category)) continue; // 요청하지 않은 카테고리는 제외 목록에도 넣지 않는다
+    const { good, bad } = found.get(p.productId) || NONE;
+    const reason = p.onSale === false ? '판매 중 아님'
+      : !good.length ? '좋은 성분 없음'
+      : bought.has(p.productId) ? '이미 구매한 상품'
+      // 싫은 성분: 기본은 제외. 1개뿐이고 영향이 작을 때만 남긴다
+      : bad.length >= 2 ? `싫은 성분 ${bad.length}개: ${bad.map(x => x.ingredient).join(', ')}`
+      : bad.length && bad[0].reaction ? `피부 반응 관련 성분: ${bad[0].ingredient}`
+      : bad.length && !bad[0].low ? `싫은 성분 많음: ${bad[0].ingredient}` : '';
+    if (reason) excluded.push({ productId: p.productId, reason }); else left.push(p);
+  }
+  return { products: left, excluded };
+}
 
-    // 1. 비추천 성분: 기본은 제외. 1개뿐이고 영향이 작을 때만 감점하고 남긴다
-    const bad = list.filter(n => no.some(x => matches(x.name, n)));
-    if (bad.length >= 2) { out(`비추천 성분 ${bad.length}개: ${bad.join(', ')}`); continue; }
-    if (bad.length === 1) {
-      if (no.some(x => x.reaction && matches(x.name, bad[0]))) { out(`피부 반응 관련 성분: ${bad[0]}`); continue; }
-      const minor = percent.has(bad[0]) ? percent.get(bad[0]) <= RULE.minorPercent : list.indexOf(bad[0]) >= tail;
-      if (!minor) { out(`비추천 성분 영향 큼: ${bad[0]}`); continue; }
-    }
-
-    // 2. 추천 성분 점수: 들어 있는 추천 성분의 영향도를 더한다
-    const good = list.filter(n => !bad.includes(n) && recommended.some(x => matches(x, n)));
-    if (!good.length) { out('추천 성분 없음'); continue; }
-    const base = good.reduce((sum, n) => sum + influence(n, { list, percent, tail }), 0);
-
-    // 3. 자주 산 브랜드 가점. 미구매 브랜드 우선을 켜면 서로 반대되므로 끈다
+// ── B-2. 점수 계산. 필터를 통과한 상품만 넣는다
+// rows: 좋은 성분과 싫은 성분의 행만 있으면 된다. n: 카테고리마다 추천할 상품 수
+// similar(선택): [{ productId, people: 120, satisfied: 96 }] 피부타입이 비슷한 고객의 상품별 집계
+// nOkay: 카테고리마다 따로 보여줄 '이 정도는 괜찮은 상품' 수. n에 포함하지 않는다
+// random: 0 이상 1 미만을 돌려주는 함수. 같은 결과를 다시 내야 할 때만 바꾼다
+function scoreProducts({ products, rows, goodIngredients, badIngredients = [], purchases = [], categories, today, newBrandFirst = false, newProductFirst = false, n = 10, nOkay = 3, similar = [], tieWidth = RULE.tieWidth, random = Math.random } = {}) {
+  needArrays({ products, rows, goodIngredients });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today || '')) throw new TypeError("today는 'YYYY-MM-DD'여야 합니다");
+  if (!Number.isInteger(n) || n < 1) throw new TypeError('n은 1 이상의 정수여야 합니다');
+  if (!Number.isInteger(nOkay) || nOkay < 0) throw new TypeError('nOkay는 0 이상의 정수여야 합니다');
+  const reactions = new Map(similar.map(x => [x.productId, x]));
+  const found = confirmedRows(rows, goodIngredients, badIngredients), brands = brandHistory(purchases, today), groups = new Map((categories || []).map(c => [c, []]));
+  const show = l => l.map(x => ({ name: x.ingredient, rank: x.rank, percent: x.percent }));
+  for (const p of products) {
+    const { good, bad } = found.get(p.productId) || NONE, category = p.category ?? '미분류';
+    if (!good.length || (categories && !categories.includes(category))) continue;
+    // 자주 산 브랜드 가점. 미구매 브랜드 우선을 켜면 서로 반대되므로 끈다
     const b = brands.get(brandKey(p.brand)), newBrand = !!brandKey(p.brand) && !b, newProduct = within(p.releasedAt, today);
     const liked = b && b.count >= RULE.brandCount && (b.average === null || b.average >= RULE.brandMinScore);
     const brandBonus = liked && !newBrandFirst ? RULE.brandBonus[Math.min(b.count - RULE.brandCount, RULE.brandBonus.length - 1)] : 0;
-    picks.push({
-      productId: p.productId, name: p.name, brand: p.brand,
-      score: base * (bad.length ? RULE.minorPenalty : 1) * (1 + brandBonus),
-      matched: good.map(n => ({ name: n, rank: list.indexOf(n) + 1, percent: percent.get(n) ?? null })),
-      caution: bad.map(n => ({ name: n, rank: list.indexOf(n) + 1, percent: percent.get(n) ?? null })),
-      brandBonus, newBrand, newProduct,
-    });
+    const score = good.reduce((s, x) => s + x.influence, 0) * (bad.length ? RULE.minorPenalty : 1) * (1 + brandBonus);
+    if (!groups.has(category)) groups.set(category, []);
+    const x = { productId: p.productId, name: p.name, brand: p.brand, score, matched: show(good), caution: show(bad), brandBonus, newBrand, newProduct };
+    // 싫은 성분이 조금 들었어도 비슷한 고객이 많이 만족했으면 일반 추천과 나눠 따로 낸다
+    const liking = bad.length ? similarRate(reactions.get(p.productId)) : null;
+    if (liking && liking.rate >= RULE.similarRate) x.similar = liking;
+    groups.get(category).push(x);
   }
-
-  // 4. 켜 둔 우선 조건에 많이 맞는 상품을 앞에, 그 안에서는 점수 순서로 놓는다
+  // 켜 둔 우선 조건에 많이 맞는 상품을 앞에, 그 안에서는 점수 순서로 놓고, 동점끼리만 무작위로 섞는다
   const first = x => (newBrandFirst && x.newBrand) + (newProductFirst && x.newProduct);
-  picks.sort((x, y) => first(y) - first(x) || y.score - x.score);
-  return { picks: picks.slice(0, limit), excluded };
+  const choose = (l, size) => shuffleTies(l.sort((x, y) => first(y) - first(x) || y.score - x.score), first, size, tieWidth, random);
+  return [...groups].map(([category, l]) => ({ category, candidates: l.length, picks: choose(l.filter(x => !x.similar), n), okay: choose(l.filter(x => x.similar), nOkay) }));
+}
+
+// 사람이 적을수록 50%에 가깝게 보정한 만족 비율. 최소 인원이 안 되거나 값이 이상하면 null
+function similarRate(x) {
+  if (!x || !(x.people >= RULE.similarPeople) || !(x.satisfied >= 0 && x.satisfied <= x.people)) return null;
+  return { people: x.people, satisfied: x.satisfied, rate: (x.satisfied + RULE.similarPrior / 2) / (x.people + RULE.similarPrior) };
+}
+// 순위대로 놓인 목록에서 묶음의 1등과 점수 차이가 tieWidth 이하인 상품을 동점으로 묶어 섞고, 앞에서 n개를 고른다
+function shuffleTies(sorted, first, n, tieWidth, random) {
+  const picks = [];
+  for (let i = 0; i < sorted.length && picks.length < n;) {
+    let j = i + 1; while (j < sorted.length && first(sorted[j]) === first(sorted[i]) && sorted[i].score - sorted[j].score <= tieWidth + 1e-9) j++;
+    const group = sorted.slice(i, j);
+    for (let a = group.length - 1; a > 0; a--) { const b = Math.floor(random() * (a + 1)); [group[a], group[b]] = [group[b], group[a]]; }
+    picks.push(...group.slice(0, n - picks.length)); i = j;
+  }
+  return picks;
+}
+
+const NONE = { good: [], bad: [] };
+const needArrays = o => { for (const [k, v] of Object.entries(o)) if (!Array.isArray(v)) throw new TypeError(`${k}는 배열이어야 합니다`); };
+// 성분 표에서 좋은 성분과 싫은 성분의 행만 상품별로 모은다. 양쪽에 다 있으면 싫은 성분으로 본다
+function confirmedRows(rows, goodList, badList) {
+  const nameOf = x => unifyName(typeof x === 'string' ? x : x.name), no = new Map(badList.map(x => [nameOf(x), !!x.reaction])), yes = new Set(goodList.map(nameOf)), m = new Map();
+  for (const x of rows) {
+    const bad = no.has(x.ingredient); if (!bad && !yes.has(x.ingredient)) continue;
+    if (!m.has(x.productId)) m.set(x.productId, { good: [], bad: [] });
+    if (bad) m.get(x.productId).bad.push({ ...x, reaction: no.get(x.ingredient) }); else m.get(x.productId).good.push(x);
+  }
+  for (const v of m.values()) { v.good.sort((x, y) => x.rank - y.rank); v.bad.sort((x, y) => x.rank - y.rank); }
+  return m;
 }
 
 // 최근 12개월에 산 브랜드별 구매 횟수와 평균 만족도
@@ -136,35 +208,16 @@ function within(date, today) {
   const [a, b] = [date, today].map(x => x.split('-').map(Number));
   return (b[0] - a[0]) * 12 + b[1] - a[1] - (b[2] < (a[2] || 1) ? 1 : 0) < RULE.brandMonths;
 }
-// "병풀"처럼 일부만 적은 이름도 찾는다. 한 글자는 똑같을 때만
-const matches = (want, name) => { const w = unifyName(String(want)); return w === name || (w === '에탄올' ? name === '변성알코올' : w.length > 1 && name.includes(w)); };
-
-// ── 함량과 영향도
-// 영향도는 0.05~1. 실제 함량이 있으면 함량으로, 없으면 성분표 순서로 정한다
-function influence(name, { list, percent, tail }) {
-  if (percent.has(name)) return Math.min(1, Math.max(0.05, 0.4 + 0.3 * Math.log10(percent.get(name)))); // 100% 1.0, 10% 0.7, 1% 0.4, 0.1% 0.1
-  const i = list.indexOf(name);
-  return i >= tail ? RULE.tailValue : 1 / (1 + 0.12 * i); // 1번째 1.0, 3번째 0.81, 6번째 0.63
-}
-const averageInfluence = (name, rows) => rows.reduce((s, r) => s + influence(name, r), 0) / rows.length;
-
-// 제품 하나를 읽는다. list 성분 이름, percent 함량을 아는 성분, tail 1% 이하로 보는 첫 위치
-function read(p) {
-  const entries = parseIngredients(p?.ingredients), list = entries.map(x => x.name), percent = new Map();
-  entries.forEach(x => x.percent && percent.set(x.name, x.percent));
-  for (const [k, v] of Object.entries(p?.amounts || {})) if (v > 0 && v <= 100 && list.includes(unifyName(k))) percent.set(unifyName(k), +v);
-  const mark = list.findIndex(n => ONE_PERCENT.includes(n));
-  return { list, percent, tail: mark >= 0 ? Math.min(mark, RULE.tailFrom - 1) : RULE.tailFrom - 1 };
-}
 
 // ── 계산에 쓰는 작은 함수
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const listOf = x => Array.isArray(x) ? x : [];
-const namesIn = rows => new Set(rows.flatMap(r => r.list));
 const has = (words, name) => (words || []).some(w => name.includes(w));
-// 함유 비율. 제품 수가 적을 때 0%나 100%로 치우치지 않게 0.5와 1을 더한다
-const share = (name, rows) => (rows.filter(r => r.list.includes(name)).length + 0.5) / (rows.length + 1);
 const isIrritant = name => name === '에탄올' || has(IRRITANT, name);
-const isCommon = name => COMMON.includes(name) || (!has(EFFECTIVE, name) && !has(OILY, name) && !has(FRAGRANCE, name) && !isIrritant(name) && (FILLER.test(name) || has(FORMULA, name)));
+const isKnown = name => has(EFFECTIVE, name) || has(OILY, name);
+const isCommon = name => COMMON.includes(name) || (!isKnown(name) && !has(FRAGRANCE, name) && !isIrritant(name) && (FILLER.test(name) || has(FORMULA, name)));
+// 추천 후보는 효능이 알려진 성분과 식물 성분만. 향·자극 성분은 뺀다
+const canRecommend = name => !has(FRAGRANCE, name) && !isIrritant(name) && (isKnown(name) || PLANT.test(name));
 
 // 전성분 글자를 [{ name, percent }]로 바꾼다. 영문·옛 표기는 한 이름으로 맞추고, 적힌 함량은 %로 바꿔 둔다
 function parseIngredients(text) {
@@ -208,12 +261,12 @@ const SMOOTHING = ['살리실릭애씨드', '글라이콜릭애씨드', '락틱�
 const BRIGHTENING = ['나이아신아마이드', '아스코빅', '아스코빌', '트라넥사믹', '알부틴', '글루타티온', '비사보롤', '유용성감초', '닥나무'];
 const FIRMING = ['아데노신', '레티놀', '레티날', '레티닐', '레틴알', '레틴아마이드', '펩타이드', '바쿠치올', '콜라겐'];
 const EFFECTIVE = [...MOISTURE, ...BARRIER, ...SOOTHING, ...SMOOTHING, ...BRIGHTENING, ...FIRMING];
-// 식물 성분도 추천 후보가 될 수 있지만 점수를 0.6배로 낮춘다
+// 식물 성분도 추천 후보가 될 수 있다
 const PLANT = /추출물|발효|오일|버터|잎수|꽃수/;
 const OILY = ['버터', '코코넛오일', '코코넛야자오일', '미네랄오일', '페트롤라툼', '라놀린', '올리브오일', '아이소프로필미리스테이트', '아이소프로필팔미테이트'];
 // 추천 후보로 내지 않는 향·자극 성분
 const FRAGRANCE = ['향료', '리모넨', '리날룰', '리날로올', '시트로넬올', '제라니올', '시트랄', '쿠마린', '유제놀', '파네솔', '헥실신남알', '벤질살리실레이트', '벤질벤조에이트', '라벤더오일', '베르가모트'];
-const IRRITANT = ['변성알코올', '멘톨', '캠퍼', '페퍼민트', '유칼립투스', '시나몬', '계피', '레몬껍질오일'];
+const IRRITANT = ['멘톨', '캠퍼', '페퍼민트', '유칼립투스', '시나몬', '계피', '레몬껍질오일'];
 // 좋았던 점과 이어지는 성분. 여기 없는 항목은 계산에 쓰지 않는다
 const GOOD_LINK = { 보습: [...MOISTURE, ...BARRIER], 진정: SOOTHING, 피부결: SMOOTHING };
 // 아쉬웠던 점과 이어지는 성분. 여기 없는 항목은 계산에 쓰지 않는다
@@ -224,11 +277,11 @@ const SAME_NAME = {
   niacinamide: '나이아신아마이드', 니아신아마이드: '나이아신아마이드', panthenol: '판테놀', butyleneglycol: '부틸렌글라이콜', squalane: '스쿠알란',
   ceramidenp: '세라마이드엔피', cholesterol: '콜레스테롤', allantoin: '알란토인', adenosine: '아데노신', retinol: '레티놀', betaine: '베타인',
   sodiumhyaluronate: '소듐하이알루로네이트', madecassoside: '마데카소사이드', limonene: '리모넨', linalool: '리날룰', dimethicone: '다이메티콘',
-  alcoholdenat: '변성알코올', alcohol: '에탄올', 알코올: '에탄올', 알콜: '에탄올', 에틸알코올: '에탄올', salicylicacid: '살리실릭애씨드', 살리실산: '살리실릭애씨드',
+  alcoholdenat: '에탄올', 변성알코올: '에탄올', alcohol: '에탄올', 알코올: '에탄올', 알콜: '에탄올', 에틸알코올: '에탄올', salicylicacid: '살리실릭애씨드', 살리실산: '살리실릭애씨드',
   // 의약품 성분표에서 쓰는 이름을 화장품 이름으로 맞춘다
   덱스판테놀: '판테놀', 니코틴산아미드: '나이아신아마이드', 토코페롤아세테이트: '토코페릴아세테이트', 에녹솔론: '글리시레티닉애씨드',
   백색바셀린: '페트롤라툼', 바셀린: '페트롤라툼', 유동파라핀: '미네랄오일', 경질유동파라핀: '미네랄오일', 디메티콘: '다이메티콘', 산화아연: '징크옥사이드',
   프로필렌글리콜: '프로필렌글라이콜', 락트산: '락틱애씨드', 조합향료: '향료', 이소프로필팔미테이트: '아이소프로필팔미테이트', 이소프로필미리스테이트: '아이소프로필미리스테이트',
 };
 
-module.exports = { analyzeIngredients, rankProducts };
+module.exports = { toIngredientRows, estimateIngredients, recommendProducts, filterProducts, scoreProducts };
